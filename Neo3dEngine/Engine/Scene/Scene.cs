@@ -1,4 +1,8 @@
-﻿using Neo3dEngine.LowLevel;
+// SPDX-License-Identifier: GPL-3.0-or-later
+// by bitzuka <bitzuka.koutnet@gmail.com>
+// author of project IvanSobolev https://github.com/IvanSobolev
+
+using Neo3dEngine.LowLevel;
 
 namespace Neo3dEngine;
 
@@ -9,7 +13,7 @@ public abstract class Scene
     private readonly List<Light> _allLight = new List<Light>();
     private Camera _renderCamera = new Camera(Vector3.Zero, Vector3.Zero);
     
-    protected Scene() : this(new DisplayManagerAsync()) { }
+    protected Scene() : this(new DisplayManager()) { }
     
     internal Scene(IDisplaysManagerAsync displaysManager)
     {

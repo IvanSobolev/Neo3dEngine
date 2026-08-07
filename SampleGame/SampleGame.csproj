@@ -8,7 +8,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\3dEngine\3dEngine.csproj" />
+      <ProjectReference Include="..\Neo3dEngine.Network\Neo3dEngine.Network.csproj" />
+      <ProjectReference Include="..\Neo3dEngine\Neo3dEngine.csproj" />
     </ItemGroup>
 
     <ItemGroup>

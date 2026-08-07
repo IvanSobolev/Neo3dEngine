@@ -1,4 +1,8 @@
-﻿using System.Runtime.CompilerServices;
+// SPDX-License-Identifier: GPL-3.0-or-later
+// by bitzuka <bitzuka.koutnet@gmail.com>
+// author of project IvanSobolev https://github.com/IvanSobolev
+
+using System.Runtime.CompilerServices;
 
 namespace Neo3dEngine;
 
@@ -61,8 +65,12 @@ public struct Vector3(float x, float y, float z)
         return new Vector3(a);
     }
 
-
-    public  Vector3 Norm() => this / this.Length();
+    public Vector3 Norm()
+    {
+        float len = Length();
+        if (len < 0.0001f) return Zero;
+        return this / len;
+    }
     public float Length() => (float)Math.Sqrt(X * X + Y * Y + Z * Z);
     public Vector3 Rotate(Vector3 rotation)
     {

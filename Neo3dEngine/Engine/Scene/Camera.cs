@@ -14,6 +14,6 @@ public class Camera(Vector3 position, Vector3 localRotate) : GameObject(position
 
         Vector3 finalRayStart = Position;
 
-        return new Ray(finalRayStart, finalRayDirection);
+        return new Ray(finalRayStart, finalRayDirection.Norm());
     }
 }

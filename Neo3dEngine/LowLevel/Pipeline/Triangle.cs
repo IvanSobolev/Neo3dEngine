@@ -1,52 +1,42 @@
-﻿namespace Neo3dEngine.LowLevel;
+﻿using System.Runtime.CompilerServices;
 
-internal class Triangle(int[] indices, Vector3 normal)
+namespace Neo3dEngine.LowLevel;
+
+/// <summary>Indices of a mesh triangle into the owner's world vertex array (0-based).</summary>
+internal readonly struct Triangle(int i0, int i1, int i2)
 {
-    private readonly int _i0 = indices[0];
-    private readonly int _i1 = indices[1];
-    private readonly int _i2 = indices[2];
-    private readonly Vector3 _normal = normal;
+    public readonly int I0 = i0;
+    public readonly int I1 = i1;
+    public readonly int I2 = i2;
 
-    public RenderData GetRenderData(Ray ray, Vector3[] worldVertices, Vector3 rotationForNormal)
+    /// <summary>
+    /// Möller–Trumbore, back faces culled. Returns true for a hit with 0 &lt; t &lt; <paramref name="maxT"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Intersect(in Ray ray, Vector3[] worldVertices, float maxT, out float t, out float u, out float v)
     {
-        Vector3 v0 = worldVertices[_i0];
-        Vector3 v1 = worldVertices[_i1];
-        Vector3 v2 = worldVertices[_i2];
+        t = u = v = 0;
 
-        Vector3 E1 = v1 - v0;
-        Vector3 E2 = v2 - v0;
+        Vector3 v0 = worldVertices[I0];
+        Vector3 e1 = worldVertices[I1] - v0;
+        Vector3 e2 = worldVertices[I2] - v0;
 
-        Vector3 geometricNormal = Vector3.Cross(E1, E2);
+        Vector3 p = Vector3.Cross(ray.RayDirection, e2);
+        float det = e1 * p;
 
-        if (geometricNormal * ray.RayDirection > 0)
-        {
-            return RenderData.NoRender;
-        }
-
-        Vector3 P = Vector3.Cross(ray.RayDirection, E2);
-        float det = E1 * P;
-
-        if (Math.Abs(det) < 1e-6) return RenderData.NoRender;
+        // det <= 0: back face (or parallel), same culling as the geometric-normal test.
+        if (det < 1e-6f) return false;
 
         float invDet = 1.0f / det;
-        Vector3 T = ray.RayStart - v0;
-        float u = T * P * invDet;
+        Vector3 s = ray.RayStart - v0;
+        u = s * p * invDet;
+        if (u < 0 || u > 1) return false;
 
-        if (u < 0 || u > 1) return RenderData.NoRender;
+        Vector3 q = Vector3.Cross(s, e1);
+        v = ray.RayDirection * q * invDet;
+        if (v < 0 || u + v > 1) return false;
 
-        Vector3 Q = Vector3.Cross(T, E1);
-        float v = ray.RayDirection * Q * invDet;
-
-        if (v < 0 || u + v > 1) return RenderData.NoRender;
-
-        float intersection = E2 * Q * invDet;
-
-        if (intersection < 0) return RenderData.NoRender;
-
-        var rotatedNormal = _normal.Rotate(rotationForNormal).Norm();
-
-        var intersectionPoint = ray.GetIntersectionPoint(intersection);
-
-        return new RenderData(intersection, rotatedNormal, intersectionPoint, new Vector2(u, v));
+        t = e2 * q * invDet;
+        return t > 0 && t < maxT;
     }
 }

@@ -4,13 +4,15 @@ namespace Neo3dEngine;
 
 public class Object3d : GameObject, IDisplays
 {
-    private readonly List<Triangle> _faces;
+    private readonly Triangle[] _faces;
 
     private readonly Vector3[] _localVertices;
     private readonly Vector3[] _worldVertices;
-    private float _boundingRadius = 0;
-    
-    public IShader Shader { get; set; } = new SolidColorShader(Color.White);
+    private readonly Vector3[] _localNormals;   // one per face
+    private readonly Vector3[] _worldNormals;   // one per face
+    private readonly float _boundingRadius;
+
+    public Material Material { get; set; } = Material.From(new SolidColorShader(ColorF.White));
 
     public Object3d(Vector3[] vertex, Vector3[] normals, FacingInfo[] facingInfos) : base(Vector3.Zero, Vector3.Zero)
     {
@@ -19,62 +21,72 @@ public class Object3d : GameObject, IDisplays
 
         foreach (var v in _localVertices)
         {
-            float dist = v.Length();
-            if (dist > _boundingRadius) _boundingRadius = dist;
+            _boundingRadius = MathF.Max(_boundingRadius, v.Length());
         }
 
-        _faces = new List<Triangle>();
-        foreach (var facingInfo in facingInfos)
+        _faces = new Triangle[facingInfos.Length];
+        _localNormals = new Vector3[facingInfos.Length];
+        _worldNormals = new Vector3[facingInfos.Length];
+        for (int i = 0; i < facingInfos.Length; i++)
         {
-            _faces.Add(new Triangle(
-                new int[] { facingInfo.Vertex1 - 1, facingInfo.Vertex2 - 1, facingInfo.Vertex3 - 1 },
-                normals[facingInfo.NormalIndex - 1]
-            ));
+            var f = facingInfos[i];
+            _faces[i] = new Triangle(f.Vertex1 - 1, f.Vertex2 - 1, f.Vertex3 - 1);
+            _localNormals[i] = normals[f.NormalIndex - 1];
         }
 
         UpdateGeometry();
     }
 
+    /// <summary>Recomputes world vertices and normals. Call after changing Position or rotation.</summary>
     public void UpdateGeometry()
     {
         Vector3 totalRot = LocalRotate + GlobalRotate;
 
-        Parallel.For(0, _localVertices.Length, i =>
+        for (int i = 0; i < _localVertices.Length; i++)
         {
-            _worldVertices[i] = (_localVertices[i].Rotate(totalRot)) + Position;
-        });
+            _worldVertices[i] = _localVertices[i].Rotate(totalRot) + Position;
+        }
+
+        for (int i = 0; i < _localNormals.Length; i++)
+        {
+            _worldNormals[i] = _localNormals[i].Rotate(totalRot).Norm();
+        }
     }
 
-    public RenderData GetRenderData(Ray ray)
+    public bool Intersect(in Ray ray, ref RayHit hit)
     {
-        Vector3 L = Position - ray.RayStart;
-        float tca = L * ray.RayDirection;
-        float d2 = L * L - tca * tca;
+        // Bounding-sphere early-out (ray direction is unit length).
+        Vector3 l = Position - ray.RayStart;
+        float tca = l * ray.RayDirection;
+        float d2 = l * l - tca * tca;
         float r2 = _boundingRadius * _boundingRadius;
+        if (d2 > r2) return false;
 
-        if (d2 > r2) return RenderData.NoRender;
+        float thc = MathF.Sqrt(r2 - d2);
+        if (tca + thc < 0 || tca - thc > hit.Distance) return false;
 
-
-        RenderData closestData = RenderData.NoRender;
-        Vector3 totalRot = LocalRotate + GlobalRotate;
-
-        foreach (var face in _faces)
+        bool found = false;
+        for (int i = 0; i < _faces.Length; i++)
         {
-            var currentData = face.GetRenderData(ray, _worldVertices, totalRot);
-
-            if (currentData.Intersection > -1)
+            if (_faces[i].Intersect(in ray, _worldVertices, hit.Distance, out float t, out float u, out float v))
             {
-                if (closestData.Intersection == -1 || currentData.Intersection < closestData.Intersection)
-                {
-                    closestData = currentData;
-                }
+                hit.Distance = t;
+                hit.Primitive = i;
+                hit.Barycentric = new Vector2(u, v);
+                found = true;
             }
         }
-        if (closestData.Intersection > -1)
-        {
-            var context = new ShaderContext(closestData.IntersectionPoint, closestData.Normal, closestData.UV, ray.RayDirection);
-            closestData.Color = Shader.GetColor(context);
-        }
-        return closestData;
+
+        if (found) hit.Object = this;
+        return found;
+    }
+
+    public SurfaceInput GetSurface(in Ray ray, in RayHit hit)
+    {
+        return new SurfaceInput(
+            ray.GetIntersectionPoint(hit.Distance),
+            _worldNormals[hit.Primitive],
+            hit.Barycentric,
+            ray.RayDirection);
     }
 }

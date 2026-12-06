@@ -1,15 +1,18 @@
-﻿namespace Neo3dEngine;
+﻿using static Neo3dEngine.ShaderMath;
 
-public class ChessShader : IShader
+namespace Neo3dEngine;
+
+/// <summary>Checkerboard on the world XZ plane.</summary>
+public struct ChessShader() : ISurfaceShader
 {
-    public Color GetColor(in ShaderContext context)
+    /// <summary>Cells per world unit.</summary>
+    public float Scale = 2f;
+    public ColorF ColorA = ColorF.White;
+    public ColorF ColorB = ColorF.Black;
+
+    public readonly void Surface(in SurfaceInput input, ref SurfaceData surface)
     {
-        float x = Math.Abs(context.WorldPosition.X) * 2;
-        float z = Math.Abs(context.WorldPosition.Z) * 2;
-        if ((Math.Abs(x % 2 - 1) < 0.5 && Math.Abs(z % 2 - 1) < 0.5) || (Math.Abs(x % 2) < 0.5 && Math.Abs(z % 2) < 0.5))
-        {
-            return Color.White;
-        }
-        return Color.Black;
+        float cell = Floor(input.Position.X * Scale) + Floor(input.Position.Z * Scale);
+        surface.Albedo = Mix(ColorA, ColorB, Mod(cell, 2f));
     }
 }

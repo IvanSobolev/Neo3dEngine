@@ -1,11 +1,12 @@
-﻿namespace Neo3dEngine;
+﻿using static Neo3dEngine.ShaderMath;
 
-public class MyGradientShader : IShader
+namespace Neo3dEngine;
+
+/// <summary>Red/green gradient from the surface UV.</summary>
+public struct MyGradientShader : ISurfaceShader
 {
-    public Color GetColor(in ShaderContext context)
+    public readonly void Surface(in SurfaceInput input, ref SurfaceData surface)
     {
-        byte r = (byte)Math.Clamp(context.UV.X * 255, 0, 255);
-        byte g = (byte)Math.Clamp(context.UV.Y * 255, 0, 255);
-        return new Color(r, g, 0);
+        surface.Albedo = new ColorF(Saturate(input.UV.X), Saturate(input.UV.Y), 0f);
     }
 }

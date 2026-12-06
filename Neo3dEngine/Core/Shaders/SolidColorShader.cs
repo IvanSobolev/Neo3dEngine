@@ -1,7 +1,11 @@
 ﻿namespace Neo3dEngine;
 
-public class SolidColorShader(Color color) : IShader
+public struct SolidColorShader(ColorF color) : ISurfaceShader
 {
-    public Color Color { get; set; } = color;
-    public Color GetColor(in ShaderContext context) => Color;
+    public ColorF Color = color;
+
+    public readonly void Surface(in SurfaceInput input, ref SurfaceData surface)
+    {
+        surface.Albedo = Color;
+    }
 }

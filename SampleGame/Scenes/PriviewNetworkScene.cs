@@ -24,11 +24,11 @@ public class PriviewNetworkScene : Scene
     public PriviewNetworkScene(bool isServer, string targetIp, int port)
     {
         _myCamera = new Camera(new Vector3(0, 2, -2), Vector3.Zero);
-        _mainLight = new Light(new Vector3(0, 2, -2), 500);
+        _mainLight = new Light(new Vector3(0, 2, -2), 31.25f);
 
         _floorPlane = CreatePlane();
         _floorPlane.Position = new Vector3(0, 0, 0);
-        _floorPlane.Shader = new SolidColorShader(Color.Yellow);
+        _floorPlane.Material = Material.From(new SolidColorShader(Color.Yellow));
         
         _netManager = new NetworkManager();
         _myNetId = isServer ? 1 : Random.Shared.Next(2, 10000);
@@ -115,8 +115,8 @@ public class PriviewNetworkScene : Scene
         if (Input.IsGetKey(ConsoleKey.Spacebar)) _myCamera.Position.Y += moveSpeed * dt;
         if (Input.IsShift) _myCamera.Position.Y -= moveSpeed * dt;
         
-        if (Input.IsGetKey(ConsoleKey.OemPlus)) _mainLight.LightPower += moveSpeed * 50 * dt;
-        if (Input.IsGetKey(ConsoleKey.OemMinus)) _mainLight.LightPower -= moveSpeed* 50  * dt;
+        if (Input.IsGetKey(ConsoleKey.OemPlus)) _mainLight.Intensity += moveSpeed * 3 * dt;
+        if (Input.IsGetKey(ConsoleKey.OemMinus)) _mainLight.Intensity -= moveSpeed * 3 * dt;
     }
 
     private void OnTransformReceived(TransformPacket packet, int senderId)
@@ -138,7 +138,7 @@ public class PriviewNetworkScene : Scene
     {
         Object3d newPlayerCube = CreateCube();
         Color[] colors = { Color.Red, Color.Green, Color.Blue, Color.Yellow };
-        newPlayerCube.Shader = new SolidColorShader(colors[netId % colors.Length]);
+        newPlayerCube.Material = Material.From(new SolidColorShader(colors[netId % colors.Length]));
         
         _remotePlayers.Add(netId, newPlayerCube);
         AddDisplaysObject(newPlayerCube);

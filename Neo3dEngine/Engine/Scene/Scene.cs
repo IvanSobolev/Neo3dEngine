@@ -4,23 +4,24 @@ namespace Neo3dEngine;
 
 public abstract class Scene
 {
-    private readonly IDisplaysManagerAsync _displaysManager;
     private readonly List<IDisplays> _allDisplays = new List<IDisplays>();
     private readonly List<Light> _allLight = new List<Light>();
     private Camera _renderCamera = new Camera(Vector3.Zero, Vector3.Zero);
-    
-    protected Scene() : this(new DisplayManagerAsync()) { }
-    
-    internal Scene(IDisplaysManagerAsync displaysManager)
+
+    protected Scene()
     {
-        _displaysManager = displaysManager;
+        Tracer = new CpuRayTracer(this);
     }
-    
-    internal IReadOnlyList<IDisplays> Displays => _allDisplays;
-    internal IReadOnlyList<Light> Lights => _allLight;
+
+    internal CpuRayTracer Tracer { get; }
+    internal List<IDisplays> DisplayList => _allDisplays;
+    internal List<Light> LightList => _allLight;
     internal Camera MainCamera => _renderCamera;
-    
+
     public readonly UIManager UI = new UIManager();
+
+    /// <summary>Lighting shader used for every surface in the scene.</summary>
+    public LightingModel Lighting { get; set; } = LightingModel.From(new LambertLighting());
 
     protected void SetMainCamera(Camera camera)
     { _renderCamera = camera; }
@@ -29,31 +30,7 @@ public abstract class Scene
 
     protected void AddLight(Light light)
     { _allLight.Add(light); }
-    
+
     public abstract void Start();
     public abstract void Update();
-
-    public virtual (int Brightness, Color Color) GetPixelData(Vector2 uv)
-    {
-        Ray ray = _renderCamera.GetRayForUv(uv);
-
-        var renderData = _displaysManager.FindClosestIntersection(ray, _allDisplays);
-
-        if (Math.Abs(renderData.Intersection - (-1)) < 0.2)
-        {
-            return (0, Color.Black);
-        }
-
-        int maxBrightness = 0;
-        foreach (var light in _allLight)
-        {
-            var brightness = light.PointBright(renderData, _allDisplays, _displaysManager);
-            if (brightness > maxBrightness)
-            {
-                maxBrightness = brightness;
-            }
-        }
-
-        return (maxBrightness, renderData.Color);
-    }
 }

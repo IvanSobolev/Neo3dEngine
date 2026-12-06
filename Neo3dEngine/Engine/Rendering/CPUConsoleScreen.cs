@@ -5,7 +5,6 @@ public class CPUConsoleScreen : Screen
 {
     private const string Gradient = " .:!/r(l1Z4H9W8$@";
     
-    private readonly int[] _brightnessBuffer;
     private readonly Color[] _colorBuffer;
     private readonly char[] _charBuffer;
     private readonly IConsolePresenter _presenter;
@@ -13,12 +12,14 @@ public class CPUConsoleScreen : Screen
     private readonly float _aspectRatio;
 
     public bool IsTrueColorActive { get; private set; }
+
+    /// <summary>Multiplier applied to scene colors before picking a glyph. 1 = brightness 1.0 maps to the densest glyph.</summary>
+    public float Exposure { get; set; } = 1f;
     
     public CPUConsoleScreen() : base(Console.WindowWidth, Console.WindowHeight)
     {
         IsTrueColorActive = TrueColorSupport.Enable(); 
         
-        _brightnessBuffer = new int[Width * Height];
         _colorBuffer = new Color[Width * Height];
         _charBuffer = new char[Width * Height];
         _presenter = IsTrueColorActive 
@@ -41,24 +42,16 @@ public class CPUConsoleScreen : Screen
     
     public override void RenderFrame(Scene scene)
     {
+        var tracer = scene.Tracer;
         Parallel.For(0, Height, j =>
         {
             for (int i = 0; i < Width; i++)
             {
-                Vector2 uv = CalculateUV(i, j);
-                var pixelData = scene.GetPixelData(uv);
+                ColorF color = tracer.RenderPixel(CalculateUV(i, j));
 
                 int index = j * Width + i;
-                _brightnessBuffer[index] = pixelData.Brightness;
-                _colorBuffer[index] = pixelData.Color;
+                (_charBuffer[index], _colorBuffer[index]) = ToConsoleCell(color);
             }
-        });
-
-        Parallel.For(0, _brightnessBuffer.Length, i =>
-        {
-            int brightness = _brightnessBuffer[i];
-            brightness = int.Clamp(brightness, 0, Gradient.Length - 1);
-            _charBuffer[i] = Gradient[brightness];
         });
 
         var uiElements = scene.UI.GetElements();
@@ -70,6 +63,20 @@ public class CPUConsoleScreen : Screen
         Present();
     }
     
+    /// <summary>
+    /// Console "tone mapping": the brightness (largest channel) picks the glyph,
+    /// the hue at full brightness becomes the character color.
+    /// </summary>
+    private (char Glyph, Color Color) ToConsoleCell(ColorF color)
+    {
+        float value = color.MaxComponent;
+        if (value <= 0f) return (Gradient[0], Color.Black);
+
+        int glyph = (int)(value * Exposure * (Gradient.Length - 1));
+        glyph = int.Clamp(glyph, 0, Gradient.Length - 1);
+        return (Gradient[glyph], (color / value).ToColor());
+    }
+
     protected override void Present()
     {
         Console.SetCursorPosition(0, 0);

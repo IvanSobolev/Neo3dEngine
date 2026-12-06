@@ -66,9 +66,9 @@ public struct Vector3(float x, float y, float z) : IEquatable<Vector3>
     }
 
 
-    public  Vector3 Norm() => this / this.Length();
-    public float Length() => (float)Math.Sqrt(X * X + Y * Y + Z * Z);
-    public Vector3 Rotate(Vector3 rotation)
+    public readonly Vector3 Norm() => this / this.Length();
+    public readonly float Length() => MathF.Sqrt(X * X + Y * Y + Z * Z);
+    public readonly Vector3 Rotate(Vector3 rotation)
     {
         var rotatedVector = RotateX(this, rotation.X);
         rotatedVector = RotateY(rotatedVector, rotation.Y);
@@ -118,7 +118,7 @@ public struct Vector3(float x, float y, float z) : IEquatable<Vector3>
             a.X * b.Y - a.Y * b.X
         );
     }
-    public Vector3 RotateInverse(Vector3 rotation)
+    public readonly Vector3 RotateInverse(Vector3 rotation)
     {
         var v = RotateZ(this, -rotation.Z);
         v = RotateY(v, -rotation.Y);

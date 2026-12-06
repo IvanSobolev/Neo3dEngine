@@ -2,7 +2,7 @@
 
 namespace Neo3dEngine;
 
-public struct Vector3(float x, float y, float z)
+public struct Vector3(float x, float y, float z) : IEquatable<Vector3>
 {
     public float X = x;
     public float Y = y;
@@ -55,7 +55,11 @@ public struct Vector3(float x, float y, float z)
     {
         return !(a == b);
     }
-    
+
+    public readonly bool Equals(Vector3 other) => X.Equals(other.X) && Y.Equals(other.Y) && Z.Equals(other.Z);
+    public override readonly bool Equals(object? obj) => obj is Vector3 other && Equals(other);
+    public override readonly int GetHashCode() => HashCode.Combine(X, Y, Z);
+
     public static implicit operator Vector3(int a)
     {
         return new Vector3(a);

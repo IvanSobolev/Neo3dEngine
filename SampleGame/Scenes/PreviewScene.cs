@@ -10,7 +10,7 @@ public class PreviewScene : Scene
     
     private Vector3 cameraPos = Vector3.Zero;
 
-    private Object3d _importedModel;
+    private Object3d? _importedModel;
 
     private readonly Sphere _sphere = new Sphere(new Vector3(0,0,0), Vector3.Zero);
 
@@ -102,7 +102,7 @@ public class PreviewScene : Scene
         //_sphere.Color = Color.Red;
         _plane.Shader = new ChessShader();
         _cube.Shader = new MyGradientShader();
-        _importedModel.Shader = new SolidColorShader(Color.Yellow);
+        if (_importedModel != null) _importedModel.Shader = new SolidColorShader(Color.Yellow);
         AddDisplaysObject(_cube);
         AddDisplaysObject(_sphere);
         AddDisplaysObject(_plane);
@@ -115,8 +115,11 @@ public class PreviewScene : Scene
         float rotateSpeed = 1.5f;
         float dt = GameTime.GetDeltaTime();
 
-        _importedModel.LocalRotate.Y += 1f * dt;
-        if (_importedModel != null) _importedModel.UpdateGeometry();
+        if (_importedModel != null)
+        {
+            _importedModel.LocalRotate.Y += 1f * dt;
+            _importedModel.UpdateGeometry();
+        }
 
         if (Input.IsGetKey(ConsoleKey.LeftArrow))
             _camera.LocalRotate.Y += rotateSpeed * dt;

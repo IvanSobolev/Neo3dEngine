@@ -23,7 +23,7 @@ public class CPUConsoleScreen : Screen
         _charBuffer = new char[Width * Height];
         _presenter = IsTrueColorActive 
             ? new TrueColorConsolePresenter(Width, Height) 
-            : new LegacyConsolePresenter(Width, Height);
+            : new LegacyConsolePresenter();
         Console.CursorVisible = false;
 
         float windowAspect = (float)Width / Height;

@@ -38,7 +38,7 @@ public class PacketManager
 
     public static INetworkPacket CreateInstance(int id)
     {
-        if (!_idToType.TryGetValue(id, out Type type))
+        if (!_idToType.TryGetValue(id, out Type? type))
             throw new Exception($"Unknown packet ID: {id}");
             
         return (INetworkPacket)Activator.CreateInstance(type)!;

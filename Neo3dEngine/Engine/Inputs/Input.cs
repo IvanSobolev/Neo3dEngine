@@ -19,7 +19,7 @@ public static class Input
             var winProvider = new User32InputProvider();
             if (winProvider.IsAvailable)
             {
-                Provider = winProvider;
+                selectedProvider = winProvider;
             }
             else
             {
@@ -48,16 +48,16 @@ public static class Input
                     WarningMessage = x11Provider.InitializationError!;
                 }
             }
-            
-            if (selectedProvider != null)
-            {
-                Provider = selectedProvider;
-            }
-            else
-            {
-                Provider = new DotNetInputProvider();
-                ShowWarningAndDelay();
-            }
+        }
+
+        if (selectedProvider != null)
+        {
+            Provider = selectedProvider;
+        }
+        else
+        {
+            Provider = new DotNetInputProvider();
+            ShowWarningAndDelay();
         }
         
         AppDomain.CurrentDomain.ProcessExit += (s, e) => Dispose();

@@ -9,7 +9,7 @@ public class Sphere(Vector3 position, Vector3 localRotate, float r = 1) : GameOb
     public RenderData GetRenderData(Ray ray)
     {
         
-        Vector3 l = (ray.RayStart - Position).Rotate(localRotate);
+        Vector3 l = ray.RayStart - Position;
         float a = ray.RayDirection * ray.RayDirection;
         float b = 2 * (l * ray.RayDirection);
         float c = l * l - R * R;

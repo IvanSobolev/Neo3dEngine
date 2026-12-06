@@ -1,6 +1,6 @@
 ﻿namespace Neo3dEngine;
 
-public readonly struct Color(byte r, byte g, byte b, byte a = 255)
+public readonly struct Color(byte r, byte g, byte b, byte a = 255) : IEquatable<Color>
 {
     public byte R { get; } = r;
     public byte G { get; } = g;
@@ -33,4 +33,8 @@ public readonly struct Color(byte r, byte g, byte b, byte a = 255)
     {
         return !(a == b);
     }
+
+    public bool Equals(Color other) => this == other;
+    public override bool Equals(object? obj) => obj is Color other && this == other;
+    public override int GetHashCode() => (R << 16) | (G << 8) | B;
 }

@@ -1,6 +1,6 @@
 ﻿namespace Neo3dEngine.LowLevel;
 
-internal class LegacyConsolePresenter(int width, int height) : IConsolePresenter
+internal class LegacyConsolePresenter : IConsolePresenter
 {
     private readonly Dictionary<Color, ConsoleColor> _colorCache = new(64);
     

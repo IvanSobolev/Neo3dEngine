@@ -101,9 +101,6 @@ public class PreviewScene : Scene
         _camera.Position = new Vector3(0, 0, 0);
         _camera.LocalRotate.Z = -0.2f;
 
-        _cube.UpdateGeometry();
-        _plane.UpdateGeometry();
-        if (_importedModel != null) _importedModel.UpdateGeometry();
 
         _light.Position = new Vector3(0, 0, 0);
         _sphere.Material = Material.From(new MirrorShader(ColorF.White, 0.85f));
@@ -138,7 +135,6 @@ public class PreviewScene : Scene
         if (_importedModel != null)
         {
             _importedModel.LocalRotate.Y += 1f * dt;
-            _importedModel.UpdateGeometry();
         }
 
         if (Input.IsGetKey(ConsoleKey.LeftArrow))

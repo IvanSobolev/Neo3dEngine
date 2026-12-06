@@ -3,51 +3,109 @@ using System.Runtime.InteropServices;
 namespace Neo3dEngine.LowLevel;
 
 /// <summary>
-/// CPU implementation of the per-pixel pipeline, mirroring GPU ray tracing stages:
-/// raygen (camera ray) → traversal (closest hit) → closest-hit (surface shader, then the
-/// lighting shader once for ambient and once per light) → miss (black).
-/// This is the only backend-specific part: all appearance math lives in shaders.
+/// CPU backend. Mirrors the stages of a GPU ray tracing pipeline:
+/// raygen (<see cref="Render"/>: camera ray per pixel) → traversal (<see cref="TraceClosest"/>: scene BVH,
+/// then each mesh's own BVH) → closest-hit (surface shader, then the lighting shader: Ambient once + Direct
+/// per light) → miss (background shader). Shaders re-enter the pipeline through the intrinsics
+/// (<see cref="SurfaceData.TraceRay"/>, <see cref="SurfaceData.Occluded"/>, <see cref="LightSample.Visibility"/>).
+/// All appearance math lives in shaders; this class only moves rays around.
 /// </summary>
-internal sealed class CpuRayTracer(Scene scene)
+internal sealed class CpuRayTracer : IRayTracer
 {
     /// <summary>Offset of secondary/shadow ray origins from the surface, to avoid self-hits.</summary>
     internal const float SurfaceBias = 0.01f;
 
-    /// <summary>Secondary rays (<see cref="SurfaceData.Trace"/>) deeper than this return black.</summary>
-    public const int MaxBounces = 3;
+    // Per-frame state. Written by Render on the game thread before the parallel loop, then only read.
+    private Scene _scene = null!;
+    private LightData[] _lights = [];
+    private int _lightCount;
+    private float _time;
+    private int _maxBounces;
 
-    public ColorF RenderPixel(Vector2 uv)
+    // Scene acceleration structure (TLAS), rebuilt every frame: objects with finite bounds go into the
+    // BVH, the rest (custom IDisplays without bounds) are tested against every ray.
+    private readonly Bvh _tlas = new();
+    private IDisplays[] _bounded = [];
+    private IDisplays[] _unbounded = [];
+    private int _unboundedCount;
+    private Aabb[] _boxes = [];
+
+    public string Name => "CPU";
+
+    public void Render(Scene scene, in RenderView view, ColorF[] target)
     {
-        Ray ray = scene.MainCamera.GetRayForUv(uv);
-        return Shade(in ray, 0);
+        _scene = scene;
+        _time = scene.Time;
+        _maxBounces = scene.MaxBounces;
+        scene.SyncTransforms();
+        SnapshotLights(scene);
+        BuildSceneBvh(scene);
+
+        RenderView v = view;
+        Camera camera = scene.MainCamera;
+        uint frameSeed = ShaderMath.Hash((uint)v.FrameIndex * 0x9E3779B9u + 1u);
+
+        Parallel.For(0, v.Height, y =>
+        {
+            for (int x = 0; x < v.Width; x++)
+            {
+                int index = y * v.Width + x;
+                Ray ray = camera.GetRayForUv(v.GetUV(x, y));
+                uint seed = ShaderMath.Hash((uint)index ^ frameSeed);
+                target[index] = TraceRadiance(in ray, float.PositiveInfinity, 0, seed).Color;
+            }
+        });
     }
 
-    /// <summary>Full closest-hit pipeline for one ray. Re-entered by shaders through <see cref="SurfaceData.Trace"/>.</summary>
-    internal ColorF Shade(in Ray ray, int depth)
+    /// <summary>One radiance ray: closest hit → shaders, or background on a miss.</summary>
+    internal TraceResult TraceRadiance(in Ray ray, float maxDistance, int depth, uint seed)
     {
-        if (depth > MaxBounces) return ColorF.Black;
+        if (depth > _maxBounces) return new TraceResult(false, float.PositiveInfinity, ColorF.Black);
 
-        RayHit hit = RayHit.None();
-        if (!TraceClosest(ray, ref hit)) return ColorF.Black;
+        RayHit hit = RayHit.None(maxDistance);
+        if (!TraceClosest(ray, ref hit))
+        {
+            return new TraceResult(false, float.PositiveInfinity, _scene.Background.Evaluate(ray.RayDirection, _time));
+        }
 
+        return new TraceResult(true, hit.Distance, Shade(in ray, in hit, depth, seed));
+    }
+
+    /// <summary>Closest-hit stage: surface shader, then lighting shader.</summary>
+    private ColorF Shade(in Ray ray, in RayHit hit, int depth, uint seed)
+    {
         IDisplays target = hit.Object!;
-        SurfaceInput input = target.GetSurface(in ray, in hit);
+        SurfaceInput input = target.GetSurface(in ray, in hit).WithFrame(_time, seed);
 
         var surface = new SurfaceData(in input, this, depth);
         target.Material.Evaluate(in input, ref surface);
 
-        LightingModel lighting = scene.Lighting;
+        LightingModel lighting = _scene.Lighting;
         ColorF color = lighting.Ambient(in surface);
 
-        Vector3 shadowOrigin = input.Position + input.Normal * SurfaceBias;
-        foreach (Light light in CollectionsMarshal.AsSpan(scene.LightList))
+        // Shadow rays start on the side the surface is seen from (matters for double-sided meshes).
+        float side = input.GeometricNormal * ray.RayDirection <= 0f ? 1f : -1f;
+        Vector3 shadowOrigin = input.Position + input.GeometricNormal * (SurfaceBias * side);
+        for (int i = 0; i < _lightCount; i++)
         {
-            Vector3 toLight = light.Position - surface.Position;
-            float distance = toLight.Length();
-            if (distance <= 0f) continue;
+            ref readonly LightData light = ref _lights[i];
 
-            var sample = new LightSample(toLight / distance, distance, light.Color, light.Intensity,
-                light.CastShadows ? this : null, shadowOrigin);
+            Vector3 direction;
+            float distance;
+            if (light.Type == LightType.Directional)
+            {
+                direction = -light.Direction;
+                distance = float.PositiveInfinity;
+            }
+            else
+            {
+                Vector3 toLight = light.Position - surface.Position;
+                distance = toLight.Length();
+                if (distance <= 0f) continue;
+                direction = toLight / distance;
+            }
+
+            var sample = new LightSample(in light, direction, distance, this, shadowOrigin);
             color += lighting.Direct(in surface, in sample);
         }
 
@@ -56,8 +114,10 @@ internal sealed class CpuRayTracer(Scene scene)
 
     public bool TraceClosest(in Ray ray, ref RayHit hit)
     {
-        bool found = false;
-        foreach (IDisplays display in CollectionsMarshal.AsSpan(scene.DisplayList))
+        var visitor = new DisplayVisitor(_bounded);
+        bool found = _tlas.Traverse(in ray, ref hit, ref visitor, anyHit: false);
+
+        foreach (IDisplays display in _unbounded.AsSpan(0, _unboundedCount))
         {
             found |= display.Intersect(in ray, ref hit);
         }
@@ -67,11 +127,64 @@ internal sealed class CpuRayTracer(Scene scene)
     /// <summary>Any-hit query: stops at the first object closer than <paramref name="maxDistance"/>.</summary>
     public bool Occluded(in Ray ray, float maxDistance)
     {
-        foreach (IDisplays display in CollectionsMarshal.AsSpan(scene.DisplayList))
+        RayHit hit = RayHit.None(maxDistance);
+        var visitor = new DisplayVisitor(_bounded);
+        if (_tlas.Traverse(in ray, ref hit, ref visitor, anyHit: true)) return true;
+
+        foreach (IDisplays display in _unbounded.AsSpan(0, _unboundedCount))
         {
-            RayHit hit = RayHit.None(maxDistance);
+            hit = RayHit.None(maxDistance);
             if (display.Intersect(in ray, ref hit)) return true;
         }
         return false;
     }
+
+    private void BuildSceneBvh(Scene scene)
+    {
+        Span<IDisplays> displays = CollectionsMarshal.AsSpan(scene.DisplayList);
+        if (_bounded.Length < displays.Length)
+        {
+            _bounded = new IDisplays[displays.Length];
+            _unbounded = new IDisplays[displays.Length];
+            _boxes = new Aabb[displays.Length];
+        }
+
+        int boundedCount = 0;
+        _unboundedCount = 0;
+        foreach (IDisplays display in displays)
+        {
+            Aabb box = display.Bounds;
+            if (box.IsEmpty) continue;                       // nothing to hit (e.g. a mesh without triangles)
+            if (box.IsFinite)
+            {
+                _boxes[boundedCount] = box;
+                _bounded[boundedCount++] = display;
+            }
+            else
+            {
+                _unbounded[_unboundedCount++] = display;
+            }
+        }
+
+        // Stale references past the counts would keep removed objects alive; clear them.
+        Array.Clear(_bounded, boundedCount, _bounded.Length - boundedCount);
+        Array.Clear(_unbounded, _unboundedCount, _unbounded.Length - _unboundedCount);
+
+        _tlas.Build(_boxes.AsSpan(0, boundedCount));
+    }
+
+    private readonly struct DisplayVisitor(IDisplays[] displays) : IBvhVisitor
+    {
+        public bool Visit(int primitive, in Ray ray, ref RayHit hit) => displays[primitive].Intersect(in ray, ref hit);
+    }
+
+    private void SnapshotLights(Scene scene)
+    {
+        List<Light> lights = scene.LightList;
+        if (_lights.Length < lights.Count) _lights = new LightData[lights.Count];
+        for (int i = 0; i < lights.Count; i++) _lights[i] = new LightData(lights[i]);
+        _lightCount = lights.Count;
+    }
+
+    public void Dispose() { }
 }

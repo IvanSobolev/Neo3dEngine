@@ -131,7 +131,6 @@ public class PriviewNetworkScene : Scene
         var player = _remotePlayers[senderId];
         player.Position = packet.Pos;
         player.LocalRotate = packet.Rot;
-        player.UpdateGeometry();
     }
     
     private void CreateRemotePlayer(int netId)

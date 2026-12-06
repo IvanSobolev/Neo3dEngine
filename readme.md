@@ -13,8 +13,8 @@
    <a href="https://github.com/IvanSobolev/Neo3dEngine/">
         <img alt="Forks" src="https://img.shields.io/github/forks/IvanSobolev/Neo3dEngine?color=4B95DE&style=flat">
     </a>
-    <a href="https://www.gnu.org/licenses/gpl-3.0">
-        <img src="https://img.shields.io/badge/license-GPL%20v3-2B6DBE.svg?style=flat">
+    <a href="/LICENSE">
+        <img src="https://img.shields.io/badge/license-MIT-2B6DBE.svg?style=flat">
     </a>
 </p>
 <h4 align="center"><a href="/CHANGELOG.md">Changelog</a> | <a href="https://github.com/IvanSobolev/Neo3dEngine/wiki">WIKI</a></h4>
@@ -138,8 +138,6 @@ However, requests for new features and deep architectural changes are accepted l
 
 ## License
 
-[![GNU GPLv3 Image](https://www.gnu.org/graphics/gplv3-127x51.png)](http://www.gnu.org/licenses/gpl-3.0.en.html)
+Neo 3D is free and open-source software released under the [MIT License](/LICENSE): you can use, study, modify, distribute, sublicense and sell it, and build games with it, including closed-source and commercial ones. The only requirement is to keep the copyright and license notice in copies of the engine.
 
-Neo 3D is free software: you can use, study, distribute, build games with, and improve it as you see fit. Specifically, you can distribute and/or modify it under the terms of the GNU General Public License (GPL) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
-
-For more information, please see [here](https://github.com/IvanSobolev/Neo3dEngine?tab=GPL-3.0-1-ov-file).
+Versions released before the shader system were distributed under the GNU GPL v3 and remain available under it.

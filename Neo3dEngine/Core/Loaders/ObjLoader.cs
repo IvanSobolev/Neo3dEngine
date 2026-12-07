@@ -67,6 +67,7 @@ public class ObjLoader
             }
         }
 
+        Log.Debug($"Loaded model '{filePath}': {vertices.Count} vertices, {faces.Count} faces, {uvs.Count} UVs, {normals.Count} normals");
         return new Object3d(vertices.ToArray(), normals.ToArray(), faces.ToArray(), uvs.ToArray());
     }
 

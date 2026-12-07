@@ -21,9 +21,10 @@ public class Frame(Scene activeScene, Screen screen)
             {
                 Console.Title = value;
             }
-            catch
+            catch (Exception e)
             {
                 // Not every terminal lets a program set its title.
+                Log.Debug($"Console title not set: {e.Message}");
             }
         }
     }
@@ -34,6 +35,41 @@ public class Frame(Scene activeScene, Screen screen)
     private bool _isRunning = true;
 
     public void MainLoop()
+    {
+        Log.Info($"Main loop started: scene {_activeScene.GetType().Name}, screen {_screen.GetType().Name}");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int startFrame = GameTime.FrameCount;
+
+        try
+        {
+            RunLoop();
+        }
+        catch (Exception e)
+        {
+            Log.Fatal($"Crash in scene {_activeScene.GetType().Name} at frame {GameTime.FrameCount}", e);
+            Log.Flush();
+            // Give the terminal back so the exception text is readable.
+            (_screen as IDisposable)?.Dispose();
+            Console.ResetColor();
+            Console.CursorVisible = true;
+            if (Log.FilePath != null) Console.Error.WriteLine($"Crash details: {Log.FilePath}");
+            throw;
+        }
+
+        double seconds = clock.Elapsed.TotalSeconds;
+        int frames = GameTime.FrameCount - startFrame;
+        Log.Info($"Main loop finished: {frames} frames in {seconds:0.0} s ({(seconds > 0 ? frames / seconds : 0):0.0} fps avg)");
+
+        // Input is static and frees its provider itself on process exit, so another Frame can still run after this one.
+        (_screen as IDisposable)?.Dispose();
+
+        Console.ResetColor();
+        Console.CursorVisible = true;
+        Console.Clear();
+        Console.WriteLine("Thanks for playing!");
+    }
+
+    private void RunLoop()
     {
         Title = _currentTitle;
         _activeScene.Start();
@@ -46,6 +82,7 @@ public class Frame(Scene activeScene, Screen screen)
 
             if (Input.IsGetKey(ConsoleKey.Escape))
             {
+                Log.Info("Escape pressed, quitting");
                 _isRunning = false;
                 continue;
             }
@@ -55,6 +92,7 @@ public class Frame(Scene activeScene, Screen screen)
 
             if (_activeScene.QuitRequested)
             {
+                Log.Info($"Scene {_activeScene.GetType().Name} requested quit");
                 _activeScene.ClearRequests();
                 _isRunning = false;
                 continue;
@@ -62,6 +100,7 @@ public class Frame(Scene activeScene, Screen screen)
 
             if (_activeScene.RequestedScene is { } next)
             {
+                Log.Info($"Switching scene {_activeScene.GetType().Name} -> {next.GetType().Name}");
                 _activeScene.ClearRequests();
                 _activeScene = next;
                 _activeScene.Start();
@@ -71,13 +110,5 @@ public class Frame(Scene activeScene, Screen screen)
 
             GameTime.EndFrame();
         }
-
-        // Input is static and frees its provider itself on process exit, so another Frame can still run after this one.
-        (_screen as IDisposable)?.Dispose();
-
-        Console.ResetColor();
-        Console.CursorVisible = true;
-        Console.Clear();
-        Console.WriteLine("Thanks for playing!");
     }
 }

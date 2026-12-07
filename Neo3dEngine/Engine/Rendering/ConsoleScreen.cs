@@ -50,6 +50,9 @@ public class ConsoleScreen : Screen, IDisposable
             ? new TrueColorConsolePresenter(Width, Height)
             : new LegacyConsolePresenter();
         Console.CursorVisible = false;
+
+        if (IsTrueColorActive) Log.Info($"Screen {Width}x{Height}, tracer {Tracer.Name}, 24-bit color");
+        else Log.Warning($"Screen {Width}x{Height}, tracer {Tracer.Name}: true color unavailable, using 16-color ConsoleColor output");
     }
 
     /// <summary>Current console window size in cells; (0, 0) if it can't be read (e.g. output redirected).</summary>
@@ -71,6 +74,7 @@ public class ConsoleScreen : Screen, IDisposable
         (int width, int height) = ReadWindowSize();
         if (width == Width && height == Height) return Width >= 2 && Height >= 2;
 
+        Log.Debug($"Console resized {Width}x{Height} -> {width}x{height}");
         Resize(width, height);
 
         // The old frame was laid out for the old width and is now wrapped/garbled: wipe it.

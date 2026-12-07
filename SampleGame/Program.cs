@@ -9,9 +9,19 @@ class Program
     /// <summary>
     /// Pick a sample with a key, or pass it as an argument:
     /// <c>dotnet run --project SampleGame -c Release -- showcase</c> (or <c>preview</c>, <c>network</c>).
+    /// Verbose log file: add <c>--log</c> (debug) or <c>--log=trace|info|...</c>, or set <c>NEO3D_LOG</c>;
+    /// without it only warnings and errors are written (to <c>logs/</c> next to the executable).
     /// </summary>
     static void Main(string[] args)
     {
+        args = Log.Configure(args);
+        NetworkLog.Message += (isError, message, exception) =>
+        {
+            if (isError) Log.Error(message, exception, "Network");
+            else Log.Info(message, "Network");
+        };
+        Log.Info($"SampleGame started, args: [{string.Join(", ", args)}]");
+
         string choice = args.Length > 0 ? args[0].ToLowerInvariant() : AskSample();
 
         Scene scene = choice switch
@@ -21,7 +31,9 @@ class Program
             _ => new ShowcaseScene(),
         };
 
+        Log.Info($"Selected scene: {scene.GetType().Name}");
         Console.Clear();
+        if (Log.MinLevel < LogLevel.Warning) Frame.Title = $"Neo 3D Console [log: {Log.MinLevel}]";
         new Frame(scene, new CPUConsoleScreen()).MainLoop();
     }
 

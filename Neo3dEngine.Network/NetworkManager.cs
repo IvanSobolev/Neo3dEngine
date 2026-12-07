@@ -14,14 +14,25 @@ public class NetworkManager
     public void StartServer(int port)  
     {  
         _server = new TcpListener(IPAddress.Any, port);  
-        _server.Start();  
+        _server.Start();
+        NetworkLog.Info($"Server listening on port {port}");
         _ = Task.Run(AcceptClientsAsync);
     }  
   
     public void Connect(string ip, int port)  
     {  
         _client = new TcpClient();  
-        _client.Connect(ip, port);  
+        NetworkLog.Info($"Connecting to {ip}:{port}");
+        try
+        {
+            _client.Connect(ip, port);
+        }
+        catch (SocketException e)
+        {
+            NetworkLog.Error($"Could not connect to {ip}:{port}", e);
+            throw;
+        }
+        NetworkLog.Info($"Connected to {ip}:{port}");
         _stream = _client.GetStream();
         _ = Task.Run(() => ReceiveLoopAsync(_client, _stream));
     }
@@ -47,7 +58,11 @@ public class NetworkManager
   
         byte[] finalBytes = finalMs.ToArray();  
           
-        try { _stream.Write(finalBytes); } catch {}  
+        try { _stream.Write(finalBytes); }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            NetworkLog.Error($"Failed to send {packet.GetType().Name}", e);
+        }
     }  
   
     private async Task ReceiveLoopAsync(TcpClient client, NetworkStream stream)
@@ -60,7 +75,11 @@ public class NetworkManager
             try
             {
                 int read = await stream.ReadAsync(header, 0, 12);
-                if (read == 0) break;  
+                if (read == 0)
+                {
+                    NetworkLog.Info($"Connection closed by {client.Client.RemoteEndPoint}");
+                    break;
+                }
   
                 using var ms = new MemoryStream(header);  
                 using var reader = new BinaryReader(ms);  
@@ -84,7 +103,11 @@ public class NetworkManager
   
                 _packetQueue.Enqueue((packet, senderId));  
             }  
-            catch { break; }  
+            catch (Exception e)
+            {
+                NetworkLog.Error("Receive loop stopped", e);
+                break;
+            }
         }  
     }  
       
@@ -92,7 +115,17 @@ public class NetworkManager
     {  
         while (_server != null)
         {
-            var client = await _server.AcceptTcpClientAsync();
+            TcpClient client;
+            try
+            {
+                client = await _server.AcceptTcpClientAsync();
+            }
+            catch (Exception e)
+            {
+                NetworkLog.Error("Accept loop stopped", e);
+                return;
+            }
+            NetworkLog.Info($"Client connected: {client.Client.RemoteEndPoint}");
             var stream = client.GetStream();
             _client = client;
             _stream = stream;

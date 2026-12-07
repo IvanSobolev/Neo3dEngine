@@ -14,12 +14,17 @@ public class PacketManager
         
         int id = GetStableHash(type.Name);
 
-        if (_idToType.ContainsKey(id)) return;
+        if (_idToType.TryGetValue(id, out Type? existing))
+        {
+            if (existing != type)
+                NetworkLog.Error($"Packet '{type.FullName}' has the same ID {id} as '{existing.FullName}' and was not registered");
+            return;
+        }
 
         _idToType[id] = type;
         _typeToId[type] = id;
-        
-        Console.WriteLine($"[Network] Registered packet '{type.Name}' with ID {id}");
+
+        NetworkLog.Info($"Registered packet '{type.Name}' with ID {id}");
     }
     
     private static int GetStableHash(string str)

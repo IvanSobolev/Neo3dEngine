@@ -51,7 +51,20 @@ public readonly struct Texture2D : IEquatable<Texture2D>
     /// on screen (photos, painted base-color maps) — they are converted to linear for lighting. Leave it false
     /// for data maps (normal, metallic, roughness, occlusion), which must be read as-is.
     /// </summary>
-    public static Texture2D LoadBmp(string path, bool srgb = false) => BmpLoader.Load(path, srgb);
+    public static Texture2D LoadBmp(string path, bool srgb = false)
+    {
+        try
+        {
+            Texture2D texture = BmpLoader.Load(path, srgb);
+            Log.Debug($"Loaded texture '{path}' (srgb: {srgb})");
+            return texture;
+        }
+        catch (Exception e)
+        {
+            Log.Error($"Failed to load texture '{path}'", e);
+            throw;
+        }
+    }
 
     public bool Equals(Texture2D other) => Id == other.Id;
     public override bool Equals(object? obj) => obj is Texture2D other && Equals(other);

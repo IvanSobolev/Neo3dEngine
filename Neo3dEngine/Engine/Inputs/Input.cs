@@ -74,9 +74,14 @@ public static class Input
                 else errors.Add(evdevProvider.InitializationError!);
             }
 
+            if (selectedProvider != null && errors.Count > 0)
+            {
+                Log.Debug("Skipped input providers:\n    " + string.Join("\n    ", errors));
+            }
+
             if (selectedProvider == null)
             {
-                WarningMessage = "WARNING: No direct keyboard access.\n" + string.Join("\n", errors) +
+                WarningMessage ="WARNING: No direct keyboard access.\n" + string.Join("\n", errors) +
                                  "\n-> Falling back to native .NET console buffer (no real key release events).";
             }
         }
@@ -84,10 +89,13 @@ public static class Input
         if (selectedProvider != null)
         {
             Provider = selectedProvider;
+            Log.Info($"Input provider: {Provider.GetType().Name}");
+            if (!string.IsNullOrEmpty(WarningMessage)) Log.Warning(WarningMessage);
         }
         else
         {
             Provider = new DotNetInputProvider();
+            Log.Warning($"Input provider: {Provider.GetType().Name} (fallback). {WarningMessage}");
             ShowWarningAndDelay();
         }
         

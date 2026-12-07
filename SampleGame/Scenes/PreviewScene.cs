@@ -90,7 +90,7 @@ public class PreviewScene : Scene
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Ошибка загрузки OBJ: " + ex.Message);
+            Log.Error($"Failed to load OBJ model '{path}'", ex);
         }
 
         _cube.Position = new Vector3(0,0,2);

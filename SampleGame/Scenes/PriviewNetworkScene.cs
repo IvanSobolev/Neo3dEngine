@@ -125,6 +125,7 @@ public class PriviewNetworkScene : Scene
 
         if (!_remotePlayers.ContainsKey(senderId))
         {
+            Log.Info($"New remote player {senderId}");
             CreateRemotePlayer(senderId);
         }
 
@@ -189,6 +190,7 @@ public class PriviewNetworkScene : Scene
 
     private void AddChatMessage(string msg)
     {
+        Log.Debug($"Chat: {msg}");
         _chatHistory.Add(msg);
         if (_chatHistory.Count > MaxHistory)
         {

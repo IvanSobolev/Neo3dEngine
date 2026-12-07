@@ -13,13 +13,14 @@ public class ShowcaseScene : Scene
     private readonly Camera _camera = new Camera(new Vector3(0, 0.6f, 0), Vector3.Zero);
     private Vector3 _cameraPosition = new Vector3(0, 0.6f, 0);
 
-    // ---- Lighting modes (keys 1..6) ----
+    // ---- Lighting modes (keys 1..7) ----
     private readonly (string Name, LightingModel Model)[] _lightingModes =
     [
         ("Lambert",        LightingModel.From(new LambertLighting { AmbientColor = new ColorF(0.05f) })),
         ("Toon",           LightingModel.From(new ToonLighting())),
         ("Ray traced",     LightingModel.From(new RaytracedLighting())),
         ("Cinematic",      LightingModel.From(new CinematicLighting())),
+        ("Fake (cheap)",   LightingModel.From(new FakeLighting { Environment = new GradientSky { SunDirection = SunDirection } })),
         ("Debug: normals", LightingModel.From(new DebugLighting(DebugView.Normals))),
         ("Debug: UV",      LightingModel.From(new DebugLighting(DebugView.UV))),
     ];
@@ -178,7 +179,7 @@ public class ShowcaseScene : Scene
         ConsoleKey? pressed = null;
         ConsoleKey[] keys =
         [
-            ConsoleKey.D1, ConsoleKey.D2, ConsoleKey.D3, ConsoleKey.D4, ConsoleKey.D5, ConsoleKey.D6,
+            ConsoleKey.D1, ConsoleKey.D2, ConsoleKey.D3, ConsoleKey.D4, ConsoleKey.D5, ConsoleKey.D6, ConsoleKey.D7,
             ConsoleKey.B, ConsoleKey.P, ConsoleKey.Z, ConsoleKey.X, ConsoleKey.C,
         ];
         foreach (var key in keys)
@@ -193,7 +194,7 @@ public class ShowcaseScene : Scene
 
         switch (pressed)
         {
-            case >= ConsoleKey.D1 and <= ConsoleKey.D6:
+            case >= ConsoleKey.D1 and <= ConsoleKey.D7:
                 _lightingIndex = pressed.Value - ConsoleKey.D1;
                 break;
             case ConsoleKey.B:
@@ -253,7 +254,7 @@ public class ShowcaseScene : Scene
     {
         UI.Clear();
         string lights = $"{(_lightOn[0] ? "SUN" : "sun")} {(_lightOn[1] ? "ORBIT" : "orbit")} {(_lightOn[2] ? "SPOT" : "spot")}";
-        UI.AddText($" Lighting [1-6]: {_lightingModes[_lightingIndex].Name,-15} Sky [B]: {_backgrounds[_backgroundIndex].Name,-8}" +
+        UI.AddText($" Lighting [1-7]: {_lightingModes[_lightingIndex].Name,-15} Sky [B]: {_backgrounds[_backgroundIndex].Name,-8}" +
                    $" Lights [Z/X/C]: {lights}   Time [P]: {(TimeScale > 0 ? "running" : "paused")} ",
             new Vector2Int(0, 1), Color.White);
         UI.AddText(" WASD/Space/Shift move, arrows look, Esc quit ", new Vector2Int(0, 2), Color.Gray);

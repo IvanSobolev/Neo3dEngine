@@ -6,7 +6,22 @@ public static class Input
 {
     private static readonly IInputProvider Provider;
     
-    public static bool IsPollingEnabled { get; set; } = true; 
+    private static bool _isPollingEnabled = true;
+
+    /// <summary>
+    /// Turn off while the game reads text with <c>Console.ReadKey</c> (e.g. a chat line): providers that take over
+    /// the terminal (kitty keyboard protocol, evdev raw mode) hand it back until polling is enabled again.
+    /// </summary>
+    public static bool IsPollingEnabled
+    {
+        get => _isPollingEnabled;
+        set
+        {
+            if (_isPollingEnabled == value) return;
+            _isPollingEnabled = value;
+            Provider.SetSuspended(!value);
+        }
+    }
     
     public static string WarningMessage { get; private set; } = string.Empty;
 
@@ -30,23 +45,39 @@ public static class Input
         {
             string? sessionType = Environment.GetEnvironmentVariable("XDG_SESSION_TYPE");
             string? waylandDisplay = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY");
-            
-            if (sessionType == "wayland" && !string.IsNullOrEmpty(waylandDisplay))
+            bool isWayland = sessionType == "wayland" && !string.IsNullOrEmpty(waylandDisplay);
+            var errors = new List<string>();
+
+            if (isWayland)
             {
-                WarningMessage = "WARNING: Wayland session detected. Direct X11 input polling is restricted by OS security.\n" +
-                                 "-> Falling back to native .NET console buffer for safe and responsive input.";
+                errors.Add("Wayland session detected: X11 key polling only sees X11 windows, so it is skipped.");
             }
             else
             {
                 var x11Provider = new LibX11InputProvider();
-                if (x11Provider.IsAvailable)
-                {
-                    selectedProvider = x11Provider;
-                }
-                else
-                {
-                    WarningMessage = x11Provider.InitializationError!;
-                }
+                if (x11Provider.IsAvailable) selectedProvider = x11Provider;
+                else errors.Add(x11Provider.InitializationError!);
+            }
+
+            // Terminal-native fallbacks (Linux): they work under Wayland, on a bare TTY and over SSH.
+            if (selectedProvider == null && OperatingSystem.IsLinux())
+            {
+                var kittyProvider = new KittyKeyboardInputProvider();
+                if (kittyProvider.IsAvailable) selectedProvider = kittyProvider;
+                else errors.Add(kittyProvider.InitializationError!);
+            }
+
+            if (selectedProvider == null && OperatingSystem.IsLinux())
+            {
+                var evdevProvider = new EvdevInputProvider();
+                if (evdevProvider.IsAvailable) selectedProvider = evdevProvider;
+                else errors.Add(evdevProvider.InitializationError!);
+            }
+
+            if (selectedProvider == null)
+            {
+                WarningMessage = "WARNING: No direct keyboard access.\n" + string.Join("\n", errors) +
+                                 "\n-> Falling back to native .NET console buffer (no real key release events).";
             }
         }
 
@@ -61,6 +92,7 @@ public static class Input
         }
         
         AppDomain.CurrentDomain.ProcessExit += (s, e) => Dispose();
+        AppDomain.CurrentDomain.UnhandledException += (s, e) => Dispose(); // give the terminal back on a crash too
         Console.CancelKeyPress += (s, e) => { Dispose(); };
     }
     

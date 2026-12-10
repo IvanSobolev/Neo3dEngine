@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вызовы движка Neo3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: technical reference for the engine's author
+   IDEA a UML sequence chart printed on a control-room panel: lifelines, calls, returns
+   PICTURE one tall sequence diagram from Program.Main to Console.Out.Write, with loop / par / alt frames
+   COLOUR steel panel, black ink, white cards, alarm red for shader intrinsics that call back into the tracer
+   TYPE Inter Tight 600 + Inter, JetBrains Mono for every call and type
+   LAYOUT title and legend on the steel band, the diagram full width beneath, then the table of passed data */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#121518);--panel:light-dark(#d5dbe0,#1d2227);--card:light-dark(#ffffff,#181c20);--ink:light-dark(#0b0d0f,#eef1f3);--mut:light-dark(#4a535b,#9aa4ad);--line:light-dark(#b4bdc5,#343c44);--red:light-dark(#d81e12,#ff4b3e);--blue:light-dark(#1f5fa8,#6aa8f0);--frm:light-dark(#f4f6f7,#1b2025)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);text-wrap:balance;max-width:30ch}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:10px;text-wrap:balance}
+p{margin:0 0 12px;max-width:72ch}
+code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em;overflow-wrap:anywhere}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--panel)}
+.lead{font-size:18px;color:var(--mut);margin-top:14px}
+.lead b{color:var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--mut);margin-top:16px}
+.key svg{vertical-align:middle;margin-right:6px}
+.board{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:22px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+#seq{display:block;width:100%;min-width:1060px;height:auto;color:var(--ink)}
+#seq text{font-family:"JetBrains Mono",monospace;font-size:12px;fill:currentColor;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+#seq .hd{font-family:"Inter Tight",Inter,sans-serif;font-size:14px;font-weight:600}
+#seq .sub{font-family:Inter,sans-serif;font-size:11px;fill:var(--mut)}
+#seq .ret{fill:var(--mut)}
+#seq .ir,#seq .irr{fill:var(--red)}
+#seq .tag{font-family:Inter,sans-serif;font-size:12px;font-weight:600}
+figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:84ch}
+table{border-collapse:collapse;width:100%;font-size:15px;background:var(--card)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:"Inter Tight",sans-serif;font-weight:600;background:var(--panel);white-space:nowrap}
+td:first-child{font-family:"JetBrains Mono",monospace;font-size:14px;font-weight:600;white-space:nowrap}
+.life{white-space:nowrap}
+.note{font-size:14px;color:var(--mut)}
+.pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:18px}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:15px}
+.pill b{font-family:"JetBrains Mono",monospace;font-size:14px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;font-family:Inter,sans-serif;font-weight:600;color:var(--mut)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band top">
+<div class="wrap">
+<h1>Кто кого вызывает в Neo3D и что при этом передаётся</h1>
+<p class="lead">Сверху вниз — порядок вызовов, от <code>Program.Main</code> до записи в консоль. Каждая стрелка — реальный вызов из кода с его аргументами, пунктир — что вернулось. <b>Красные стрелки</b> — шейдер сам зовёт трассировщик: так работают отражения, преломление и тени.</p>
+<div class="key">
+<span><svg width="40" height="10"><line x1="0" y1="5" x2="32" y2="5" stroke="currentColor" stroke-width="1.5"/><path d="M32 1L40 5L32 9z" fill="currentColor"/></svg>вызов с аргументами</span>
+<span><svg width="40" height="10"><line x1="0" y1="5" x2="32" y2="5" stroke="var(--mut)" stroke-width="1.3" stroke-dasharray="4 3"/><path d="M32 1L40 5L32 9" fill="none" stroke="var(--mut)" stroke-width="1.3"/></svg>что вернулось</span>
+<span><svg width="40" height="10"><line x1="0" y1="5" x2="32" y2="5" stroke="var(--red)" stroke-width="1.6"/><path d="M32 1L40 5L32 9z" fill="var(--red)"/></svg>шейдер вызывает трассировщик</span>
+<span><svg width="40" height="12"><path d="M4 2H22V10H4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M4 7L0 10L4 13" fill="none" stroke="currentColor" stroke-width="1.3" transform="translate(0,-3)"/></svg>вызов внутри себя</span>
+</div>
+
+<figure style="margin:0">
+<div class="board scroll">
+<svg id="seq" role="img" aria-label="Диаграмма последовательности вызовов: запуск, цикл кадра, параллельная трассировка каждой клетки с шейдерами, вывод в консоль и выход"></svg>
+</div>
+<figcaption>Рамка «loop» повторяется каждый кадр. Рамка «par» выполняется для каждой клетки экрана сразу на всех ядрах. Внутри неё «alt» — две ветки: луч ничего не задел или попал в объект. Шейдер освещения может сам запустить новый луч, и тогда всё содержимое «par» выполняется ещё раз для этого луча, на глубину до <code>Scene.MaxBounces</code>.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band" id="data">
+<div class="wrap">
+<h2>Что передаётся между вызовами</h2>
+<p>Почти все данные на горячем пути — структуры. Они передаются по ссылке через <code>in</code> (только чтение) или <code>ref</code> (можно менять), поэтому на каждый пиксель не создаётся ни одного объекта в куче.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Тип</th><th>Кто создаёт</th><th>Кому передаётся</th><th>Что внутри</th><th>Живёт</th></tr></thead>
+<tbody id="tb"></tbody>
+</table>
+</div>
+<div class="pills">
+<div class="pill"><b>in</b> — передаётся ссылка, менять нельзя. Так передаются <code>Ray</code>, <code>RenderView</code>, <code>SurfaceInput</code>, <code>LightSample</code>.</div>
+<div class="pill"><b>ref</b> — передаётся ссылка, вызываемый меняет данные. <code>Intersect</code> уменьшает <code>RayHit.Distance</code>, шейдер поверхности заполняет <code>SurfaceData</code>.</div>
+<div class="pill"><b>ref struct</b> — <code>LightSample</code> живёт только на стеке. Её нельзя сохранить в поле, поэтому шейдер не утащит её дальше вызова.</div>
+</div>
+</div>
+</section>
+
+<script>
+{
+const NS='http://www.w3.org/2000/svg';
+const lanes=[['Игра','Program, ShowcaseScene'],['Frame','MainLoop'],['ConsoleScreen','экран'],['CpuRayTracer','трассировщик'],['Объекты','Object3d, Sphere'],['Шейдеры','Material, Lighting'],['Консоль и ОС','Console, User32']];
+const X=lanes.map((_,i)=>80+i*160), W=1120;
+const o=(n,x1,x2)=>({f:'o',n,x1,x2}), c=()=>({f:'c'});
+const R=[
+o('Запуск',8,W-8),
+['c',0,2,'new CPUConsoleScreen()'],
+['s',2,'TrueColorSupport.Enable(); new CpuRayTracer()'],
+['c',2,6,'Console.WindowWidth / WindowHeight'],
+['r',6,2,'(width, height) → буферы W×H'],
+['c',0,1,'new Frame(scene, screen).MainLoop()'],
+['c',1,0,'scene.Start()'],
+['s',0,'Material.From(shader), AddDisplaysObject(obj), AddLight(light), SetMainCamera(cam)'],
+c(),
+o('loop: каждый кадр, пока не нажат Esc',8,W-8),
+['s',1,'GameTime.StartFrame()'],
+['c',1,6,'Input.Update()'],
+['r',6,1,'состояние клавиш (GetAsyncKeyState)'],
+['c',1,0,'scene.Time += dt × TimeScale;  scene.Update()'],
+['c',0,6,'Input.IsGetKey(ConsoleKey)'],
+['r',6,0,'bool'],
+['s',0,'камера, UpdateGeometry(), Lighting = …, UI.AddText(text, pos, color)'],
+['c',1,2,'RenderFrame(scene)'],
+['c',2,6,'Console.WindowWidth / WindowHeight'],
+['r',6,2,'(w, h): изменились → новые буферы, Console.Clear()'],
+['c',2,3,'Render(scene, in RenderView(W, H, 11/24, FrameCount), ColorF[] target)'],
+['s',3,'SnapshotLights(): List<Light> → LightData[]'],
+o('par: Parallel.For по строкам — для каждой клетки (x, y)',X[3]-62,W-14),
+['s',3,'view.GetUV(x, y) → uv;  MainCamera.GetRayForUv(uv) → Ray'],
+['c',3,4,'Intersect(in Ray, ref RayHit) — у каждого объекта'],
+['r',4,3,'true, если ближе: hit.Distance, hit.Object'],
+o('alt: промах — ничего не задел',X[3]-54,W-22),
+['c',3,5,'Background.Evaluate(ray.RayDirection, time)'],
+['r',5,3,'ColorF неба'],
+c(),
+o('alt: попадание в hit.Object',X[3]-54,W-22),
+['c',3,4,'GetSurface(in Ray, in RayHit)'],
+['r',4,3,'SurfaceInput: Position, Normal, UV, RayDirection'],
+['s',3,'.WithFrame(time, seed);  new SurfaceData(in input, tracer, depth)'],
+['c',3,5,'Material.Evaluate(in SurfaceInput, ref SurfaceData)'],
+['r',5,3,'SurfaceData: Albedo, Emission, Reflectivity, Transmission…'],
+['c',3,5,'Lighting.Ambient(in SurfaceData)'],
+['i',5,3,'surface.TraceRay(dir) → TraceRadiance(ray, max, Depth + 1, seed)'],
+['ir',3,5,'TraceResult(Hit, Distance, Color): весь «par» ещё раз'],
+['r',5,3,'ColorF'],
+['c',3,5,'Lighting.Direct(in SurfaceData, in LightSample) × каждый свет'],
+['i',5,3,'light.Visibility() → Occluded(ray, distance)'],
+['ir',3,5,'bool: стоп на первом попадании'],
+['r',5,3,'ColorF → сумма'],
+c(),
+['s',3,'target[y·W + x] = ColorF'],
+c(),
+['r',3,2,'ColorF[] target заполнен (барьер Parallel.For)'],
+['s',2,'Parallel.For: ToConsoleCell(ColorF) → (char, Color)'],
+['c',2,0,'scene.UI.GetElements()'],
+['r',0,2,'List<UIText> → поверх буфера'],
+['c',2,6,'SetCursorPosition(0,0); Present(char[], Color[]) → Console.Out.Write(ANSI)'],
+['c',1,2,'DrawText("Fps: …", (0, 0), Color.White)'],
+['c',2,6,'Console.Write(ESC[38;2;r;g;bm + текст)'],
+['s',1,'GameTime.EndFrame()'],
+c(),
+o('Выход: нажат Esc',8,W-8),
+['c',1,6,'Input.Dispose()'],
+['c',1,2,'Dispose() → Tracer.Dispose()'],
+['c',1,6,'ResetColor(), CursorVisible = true, Clear()'],
+c()];
+const svg=document.getElementById('seq');
+const el=(t,a,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e};
+const gF=el('g',{}),gL=el('g',{}),gM=el('g',{});
+svg.append(gF,gL,gM);
+let y=92;const stack=[];
+const hd=el('defs',{});
+hd.innerHTML='<marker id="mc" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker><marker id="mr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10" fill="none" stroke="var(--mut)" stroke-width="1.5"/></marker><marker id="mi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker><marker id="mir" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10" fill="none" stroke="var(--red)" stroke-width="1.5"/></marker>';
+svg.prepend(hd);
+const ST={c:['currentColor','1.4','','mc','call'],r:['var(--mut)','1.2','4 3','mr','ret'],i:['var(--red)','1.7','','mi','ir'],ir:['var(--red)','1.3','4 3','mir','irr']};
+for(const r of R){
+ if(r.f==='o'){y+=8;stack.push({n:r.n,x1:r.x1,x2:r.x2,y0:y});y+=30;continue}
+ if(r.f==='c'){const f=stack.pop();y+=6;
+  const d=stack.length;const gf=el('g',{});gF.prepend(gf);
+  gf.append(el('rect',{x:f.x1,y:f.y0,width:f.x2-f.x1,height:y-f.y0,rx:6,fill:d?'none':'var(--frm)',stroke:f.n.startsWith('par')||f.n.startsWith('alt')?'var(--red)':'var(--line)','stroke-width':f.n.startsWith('par')?1.6:1.2,'stroke-dasharray':f.n.startsWith('alt')?'6 4':''}));
+  const tw=f.n.length*6.6+16;
+  gf.append(el('path',{d:`M${f.x1} ${f.y0+22}H${f.x1+tw}L${f.x1+tw+8} ${f.y0+14}V${f.y0}`,fill:'none',stroke:f.n.startsWith('par')||f.n.startsWith('alt')?'var(--red)':'var(--line)','stroke-width':1.2}));
+  gf.append(el('text',{x:f.x1+8,y:f.y0+16,class:'tag',style:'stroke:var(--frm)'},f.n));
+  y+=6;continue}
+ const k=r[0];
+ if(k==='s'){const x=X[r[1]];
+  gM.append(el('path',{d:`M${x} ${y}H${x+22}V${y+12}H${x+2}`,fill:'none',stroke:'currentColor','stroke-width':1.3,'marker-end':'url(#mc)'}));
+  gM.append(el('text',{x:x+30,y:y+10},r[2]));y+=28;continue}
+ const [col,sw,da,mk,cl]=ST[k];const x1=X[r[1]],x2=X[r[2]],dir=x2>x1?1:-1;
+ gM.append(el('line',{x1,y1:y+8,x2:x2-dir*2,y2:y+8,stroke:col,'stroke-width':sw,'stroke-dasharray':da,'marker-end':`url(#${mk})`}));
+ const lx=Math.min(x1,x2)+8;
+ gM.append(el('text',{x:lx,y:y+2,class:cl},r[3]));
+ y+=28;
+}
+const H=y+16;
+for(let i=0;i<lanes.length;i++){const x=X[i];
+ gL.append(el('line',{x1:x,y1:62,x2:x,y2:H-4,stroke:'var(--line)','stroke-width':1.2,'stroke-dasharray':'2 4'}));
+ gL.append(el('rect',{x:x-70,y:10,width:140,height:50,rx:7,fill:'var(--panel)',stroke:'var(--line)'}));
+ gL.append(el('text',{x,y:31,'text-anchor':'middle',class:'hd',style:'stroke:var(--panel)'},lanes[i][0]));
+ gL.append(el('text',{x,y:48,'text-anchor':'middle',class:'sub',style:'stroke:var(--panel)'},lanes[i][1]));
+}
+svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+const D=[
+['Scene','игра (ShowcaseScene)','Frame → ConsoleScreen → CpuRayTracer','объекты, свет, камера, Lighting, Background, Time, MaxBounces','вся игра'],
+['RenderView','ConsoleScreen.RenderFrame','Render(…, in RenderView, …)','Width, Height, PixelAspect = 11/24, FrameIndex; GetUV(x, y)','кадр'],
+['LightData[]','CpuRayTracer.SnapshotLights','Shade: читают все потоки','Type, Position, Direction, Color, Intensity, конус, Radius, CastShadows','кадр'],
+['Ray','Camera.GetRayForUv, OffsetRay','Intersect, GetSurface, Occluded','RayStart, RayDirection (единичный)','один луч'],
+['RayHit','TraceRadiance: RayHit.None(max)','Intersect(in Ray, ref RayHit) у каждого объекта','Distance (текущий максимум), Object, Primitive, Barycentric','один луч'],
+['SurfaceInput','IDisplays.GetSurface + WithFrame','Material.Evaluate','Position, Normal, UV, RayDirection, Time, Seed','одно попадание'],
+['SurfaceData','Shade: new SurfaceData(in input, tracer, depth)','шейдер поверхности пишет, Ambient и Direct читают','Albedo, Emission, Normal, Reflectivity, Roughness, Transmission, Ior; Depth, Time, Seed; ссылка на трассировщик','одно попадание'],
+['LightSample','Shade, по одному на свет','Lighting.Direct(in SurfaceData, in LightSample)','Direction и Distance к точке, Color, Intensity, конус, Radius; Visibility()','один вызов'],
+['TraceResult','TraceRadiance','шейдеру, вызвавшему TraceRay; у корня — в target','Hit, Distance, Color','один луч'],
+['ColorF[] target','ConsoleScreen (буфер W×H)','пишет CpuRayTracer, читает ToConsoleCell','линейный цвет каждой клетки, может быть больше 1','пересоздаётся при смене размера'],
+['char[] + Color[]','ConsoleScreen','IConsolePresenter.Present','символ и цвет каждой клетки, поверх — UI','пересоздаётся при смене размера'],
+['string (ANSI)','TrueColorConsolePresenter','Console.Out.Write','весь кадр: ESC[38;2;r;g;bm + символы подряд','кадр']];
+const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+document.getElementById('tb').innerHTML=D.map(r=>`<tr>${r.map((v,i)=>`<td${i===4?' class="life"':''}>${esc(v)}</td>`).join('')}</tr>`).join('');
+}
+</script>
+</body>
+</html>

@@ -8,4 +8,10 @@ internal interface IInputProvider : IDisposable
     bool IsShift { get; }
     bool IsCtrl  { get; }
     bool IsAlt { get; }
+
+    /// <summary>
+    /// Called when <see cref="Input.IsPollingEnabled"/> changes. Providers that take over the terminal
+    /// (raw mode, escape-sequence protocols) hand it back while suspended, so <c>Console.ReadKey</c> works again.
+    /// </summary>
+    void SetSuspended(bool suspended) { }
 }

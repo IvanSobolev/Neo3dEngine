@@ -4,7 +4,7 @@ namespace SampleGame.NetworkPackets;
 
 public class ChatPacket : INetworkPacket
 {
-    public string Message;
+    public string Message = string.Empty;
 
     public ChatPacket() { }
     public ChatPacket(string msg) { Message = msg; }

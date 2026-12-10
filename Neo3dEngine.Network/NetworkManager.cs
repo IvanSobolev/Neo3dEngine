@@ -6,26 +6,37 @@ namespace Neo3dEngine.Network;
   
 public class NetworkManager  
 {  
-    private TcpClient _client;  
-    private TcpListener _server;  
-    private NetworkStream _stream;  
+    private TcpClient? _client;
+    private TcpListener? _server;
+    private NetworkStream? _stream;
     private readonly ConcurrentQueue<(INetworkPacket packet, int senderId)> _packetQueue = new();  
   
     public void StartServer(int port)  
     {  
         _server = new TcpListener(IPAddress.Any, port);  
-        _server.Start();  
-        Task.Run(AcceptClientsAsync);  
+        _server.Start();
+        NetworkLog.Info($"Server listening on port {port}");
+        _ = Task.Run(AcceptClientsAsync);
     }  
   
     public void Connect(string ip, int port)  
     {  
         _client = new TcpClient();  
-        _client.Connect(ip, port);  
-        _stream = _client.GetStream();  
-        Task.Run(ReceiveLoopAsync);  
-    }  
-  
+        NetworkLog.Info($"Connecting to {ip}:{port}");
+        try
+        {
+            _client.Connect(ip, port);
+        }
+        catch (SocketException e)
+        {
+            NetworkLog.Error($"Could not connect to {ip}:{port}", e);
+            throw;
+        }
+        NetworkLog.Info($"Connected to {ip}:{port}");
+        _stream = _client.GetStream();
+        _ = Task.Run(() => ReceiveLoopAsync(_client, _stream));
+    }
+
     public void SendPacket<T>(T packet, int senderId) where T : INetworkPacket  
     {  
         if (_stream == null) return;  
@@ -47,20 +58,28 @@ public class NetworkManager
   
         byte[] finalBytes = finalMs.ToArray();  
           
-        try { _stream.Write(finalBytes); } catch {}  
+        try { _stream.Write(finalBytes); }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            NetworkLog.Error($"Failed to send {packet.GetType().Name}", e);
+        }
     }  
   
-    private async Task ReceiveLoopAsync()  
-    {  
-        // Заголовок: TypeId(4) + SenderId(4) + Length(4) = 12 байт  
-        byte[] header = new byte[12];   
-  
-        while (_client != null && _client.Connected)  
-        {  
-            try  
-            {  
-                int read = await _stream.ReadAsync(header, 0, 12);  
-                if (read == 0) break;  
+    private async Task ReceiveLoopAsync(TcpClient client, NetworkStream stream)
+    {
+        // Заголовок: TypeId(4) + SenderId(4) + Length(4) = 12 байт
+        byte[] header = new byte[12];
+
+        while (client.Connected)
+        {
+            try
+            {
+                int read = await stream.ReadAsync(header, 0, 12);
+                if (read == 0)
+                {
+                    NetworkLog.Info($"Connection closed by {client.Client.RemoteEndPoint}");
+                    break;
+                }
   
                 using var ms = new MemoryStream(header);  
                 using var reader = new BinaryReader(ms);  
@@ -73,7 +92,7 @@ public class NetworkManager
                 int totalRead = 0;  
                 while (totalRead < length)  
                 {  
-                    totalRead += await _stream.ReadAsync(data, totalRead, length - totalRead);  
+                    totalRead += await stream.ReadAsync(data, totalRead, length - totalRead);
                 }  
   
                 INetworkPacket packet = PacketManager.CreateInstance(typeId);  
@@ -84,19 +103,34 @@ public class NetworkManager
   
                 _packetQueue.Enqueue((packet, senderId));  
             }  
-            catch { break; }  
+            catch (Exception e)
+            {
+                NetworkLog.Error("Receive loop stopped", e);
+                break;
+            }
         }  
     }  
       
     private async Task AcceptClientsAsync()  
     {  
-        while (true)  
-        {  
-            var client = await _server.AcceptTcpClientAsync();  
-            _client = client;   
-            _stream = _client.GetStream();  
-            Task.Run(ReceiveLoopAsync);  
-        }  
+        while (_server != null)
+        {
+            TcpClient client;
+            try
+            {
+                client = await _server.AcceptTcpClientAsync();
+            }
+            catch (Exception e)
+            {
+                NetworkLog.Error("Accept loop stopped", e);
+                return;
+            }
+            NetworkLog.Info($"Client connected: {client.Client.RemoteEndPoint}");
+            var stream = client.GetStream();
+            _client = client;
+            _stream = stream;
+            _ = Task.Run(() => ReceiveLoopAsync(client, stream));
+        }
     }  
   
     public void ProcessEvents()  

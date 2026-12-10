@@ -6,7 +6,22 @@ public static class Input
 {
     private static readonly IInputProvider Provider;
     
-    public static bool IsPollingEnabled { get; set; } = true; 
+    private static bool _isPollingEnabled = true;
+
+    /// <summary>
+    /// Turn off while the game reads text with <c>Console.ReadKey</c> (e.g. a chat line): providers that take over
+    /// the terminal (kitty keyboard protocol, evdev raw mode) hand it back until polling is enabled again.
+    /// </summary>
+    public static bool IsPollingEnabled
+    {
+        get => _isPollingEnabled;
+        set
+        {
+            if (_isPollingEnabled == value) return;
+            _isPollingEnabled = value;
+            Provider.SetSuspended(!value);
+        }
+    }
     
     public static string WarningMessage { get; private set; } = string.Empty;
 
@@ -19,7 +34,7 @@ public static class Input
             var winProvider = new User32InputProvider();
             if (winProvider.IsAvailable)
             {
-                Provider = winProvider;
+                selectedProvider = winProvider;
             }
             else
             {
@@ -30,37 +45,62 @@ public static class Input
         {
             string? sessionType = Environment.GetEnvironmentVariable("XDG_SESSION_TYPE");
             string? waylandDisplay = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY");
-            
-            if (sessionType == "wayland" && !string.IsNullOrEmpty(waylandDisplay))
+            bool isWayland = sessionType == "wayland" && !string.IsNullOrEmpty(waylandDisplay);
+            var errors = new List<string>();
+
+            if (isWayland)
             {
-                WarningMessage = "WARNING: Wayland session detected. Direct X11 input polling is restricted by OS security.\n" +
-                                 "-> Falling back to native .NET console buffer for safe and responsive input.";
+                errors.Add("Wayland session detected: X11 key polling only sees X11 windows, so it is skipped.");
             }
             else
             {
                 var x11Provider = new LibX11InputProvider();
-                if (x11Provider.IsAvailable)
-                {
-                    selectedProvider = x11Provider;
-                }
-                else
-                {
-                    WarningMessage = x11Provider.InitializationError!;
-                }
+                if (x11Provider.IsAvailable) selectedProvider = x11Provider;
+                else errors.Add(x11Provider.InitializationError!);
             }
-            
-            if (selectedProvider != null)
+
+            // Terminal-native fallbacks (Linux): they work under Wayland, on a bare TTY and over SSH.
+            if (selectedProvider == null && OperatingSystem.IsLinux())
             {
-                Provider = selectedProvider;
+                var kittyProvider = new KittyKeyboardInputProvider();
+                if (kittyProvider.IsAvailable) selectedProvider = kittyProvider;
+                else errors.Add(kittyProvider.InitializationError!);
             }
-            else
+
+            if (selectedProvider == null && OperatingSystem.IsLinux())
             {
-                Provider = new DotNetInputProvider();
-                ShowWarningAndDelay();
+                var evdevProvider = new EvdevInputProvider();
+                if (evdevProvider.IsAvailable) selectedProvider = evdevProvider;
+                else errors.Add(evdevProvider.InitializationError!);
             }
+
+            if (selectedProvider != null && errors.Count > 0)
+            {
+                Log.Debug("Skipped input providers:\n    " + string.Join("\n    ", errors));
+            }
+
+            if (selectedProvider == null)
+            {
+                WarningMessage ="WARNING: No direct keyboard access.\n" + string.Join("\n", errors) +
+                                 "\n-> Falling back to native .NET console buffer (no real key release events).";
+            }
+        }
+
+        if (selectedProvider != null)
+        {
+            Provider = selectedProvider;
+            Log.Info($"Input provider: {Provider.GetType().Name}");
+            if (!string.IsNullOrEmpty(WarningMessage)) Log.Warning(WarningMessage);
+        }
+        else
+        {
+            Provider = new DotNetInputProvider();
+            Log.Warning($"Input provider: {Provider.GetType().Name} (fallback). {WarningMessage}");
+            ShowWarningAndDelay();
         }
         
         AppDomain.CurrentDomain.ProcessExit += (s, e) => Dispose();
+        AppDomain.CurrentDomain.UnhandledException += (s, e) => Dispose(); // give the terminal back on a crash too
         Console.CancelKeyPress += (s, e) => { Dispose(); };
     }
     

@@ -24,11 +24,11 @@ public class PriviewNetworkScene : Scene
     public PriviewNetworkScene(bool isServer, string targetIp, int port)
     {
         _myCamera = new Camera(new Vector3(0, 2, -2), Vector3.Zero);
-        _mainLight = new Light(new Vector3(0, 2, -2), 500);
+        _mainLight = new Light(new Vector3(0, 2, -2), 31.25f);
 
         _floorPlane = CreatePlane();
         _floorPlane.Position = new Vector3(0, 0, 0);
-        _floorPlane.Color = Color.Yellow;
+        _floorPlane.Material = Material.From(new SolidColorShader(Color.Yellow));
         
         _netManager = new NetworkManager();
         _myNetId = isServer ? 1 : Random.Shared.Next(2, 10000);
@@ -115,8 +115,8 @@ public class PriviewNetworkScene : Scene
         if (Input.IsGetKey(ConsoleKey.Spacebar)) _myCamera.Position.Y += moveSpeed * dt;
         if (Input.IsShift) _myCamera.Position.Y -= moveSpeed * dt;
         
-        if (Input.IsGetKey(ConsoleKey.OemPlus)) _mainLight.LightPower += moveSpeed * 50 * dt;
-        if (Input.IsGetKey(ConsoleKey.OemMinus)) _mainLight.LightPower -= moveSpeed* 50  * dt;
+        if (Input.IsGetKey(ConsoleKey.OemPlus)) _mainLight.Intensity += moveSpeed * 3 * dt;
+        if (Input.IsGetKey(ConsoleKey.OemMinus)) _mainLight.Intensity -= moveSpeed * 3 * dt;
     }
 
     private void OnTransformReceived(TransformPacket packet, int senderId)
@@ -125,20 +125,20 @@ public class PriviewNetworkScene : Scene
 
         if (!_remotePlayers.ContainsKey(senderId))
         {
+            Log.Info($"New remote player {senderId}");
             CreateRemotePlayer(senderId);
         }
 
         var player = _remotePlayers[senderId];
         player.Position = packet.Pos;
         player.LocalRotate = packet.Rot;
-        player.UpdateGeometry();
     }
     
     private void CreateRemotePlayer(int netId)
     {
         Object3d newPlayerCube = CreateCube();
         Color[] colors = { Color.Red, Color.Green, Color.Blue, Color.Yellow };
-        newPlayerCube.Color = colors[netId % colors.Length];
+        newPlayerCube.Material = Material.From(new SolidColorShader(colors[netId % colors.Length]));
         
         _remotePlayers.Add(netId, newPlayerCube);
         AddDisplaysObject(newPlayerCube);
@@ -190,6 +190,7 @@ public class PriviewNetworkScene : Scene
 
     private void AddChatMessage(string msg)
     {
+        Log.Debug($"Chat: {msg}");
         _chatHistory.Add(msg);
         if (_chatHistory.Count > MaxHistory)
         {

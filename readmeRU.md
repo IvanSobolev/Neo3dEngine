@@ -13,8 +13,8 @@
    <a href="https://github.com/IvanSobolev/Neo3dEngine/">
         <img alt="Форки" src="https://img.shields.io/github/forks/IvanSobolev/Neo3dEngine?color=4B95DE&style=flat">
     </a>
-    <a href="https://www.gnu.org/licenses/gpl-3.0">
-        <img src="https://img.shields.io/badge/license-GPL%20v3-2B6DBE.svg?style=flat">
+    <a href="/LICENSE">
+        <img src="https://img.shields.io/badge/license-MIT-2B6DBE.svg?style=flat">
     </a>
 </p>
 <h4 align="center"><a href="/CHANGELOG.md">История изменений</a> | <a href="https://github.com/IvanSobolev/Neo3dEngine/wiki">WIKI</a></h4>
@@ -138,8 +138,6 @@ Neo 3D принимает большинство пул-реквестов, ес
 
 ## Лицензия
 
-[![Изображение GNU GPLv3](https://www.gnu.org/graphics/gplv3-127x51.png)](http://www.gnu.org/licenses/gpl-3.0.en.html)
+Neo 3D — свободное программное обеспечение с открытым исходным кодом под [лицензией MIT](/LICENSE): вы можете использовать, изучать, изменять, распространять, сублицензировать и продавать его, а также создавать на нём игры, в том числе закрытые и коммерческие. Единственное условие — сохранять уведомление об авторских правах и текст лицензии в копиях движка.
 
-Neo 3D — это свободное программное обеспечение: вы можете использовать, изучать, распространять, создавать игры и улучшать его по своему усмотрению. В частности, вы можете распространять и/или изменять его в соответствии с условиями [Стандартной общественной лицензии GNU (GPL)](https://www.gnu.org/licenses/gpl.html), опубликованной Фондом свободного программного обеспечения, версии 3 или (по вашему выбору) любой более поздней версии.
-
-Более подробную информацию можно найти [здесь](https://github.com/IvanSobolev/Neo3dEngine?tab=GPL-3.0-1-ov-file).
+Версии, вышедшие до системы шейдеров, распространялись под GNU GPL v3 и остаются доступными на её условиях.

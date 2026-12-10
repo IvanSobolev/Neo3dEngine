@@ -1,4 +1,5 @@
 ﻿using Neo3dEngine;
+using SampleGame.Shaders;
 
 namespace SampleGame.Scenes;
 
@@ -6,11 +7,17 @@ public class PreviewScene : Scene
 {
     private readonly Camera _camera = new Camera(new Vector3(0,0,0), Vector3.Zero);
     
-    private readonly Light _light = new Light(new Vector3(-1f,0f,0f),10);
+    private readonly Light _light = new Light(new Vector3(-1f,0f,0f), 0.625f);
     
     private Vector3 cameraPos = Vector3.Zero;
 
-    private Object3d _importedModel;
+    // R toggles between the default Lambert lighting and the ray-traced lighting shader.
+    private readonly LightingModel _lambert = LightingModel.From(new LambertLighting());
+    private readonly LightingModel _raytraced = LightingModel.From(new RaytracedLighting());
+    private bool _isRaytraced = true;
+    private bool _wasTogglePressed;
+
+    private Object3d? _importedModel;
 
     private readonly Sphere _sphere = new Sphere(new Vector3(0,0,0), Vector3.Zero);
 
@@ -83,7 +90,7 @@ public class PreviewScene : Scene
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Ошибка загрузки OBJ: " + ex.Message);
+            Log.Error($"Failed to load OBJ model '{path}'", ex);
         }
 
         _cube.Position = new Vector3(0,0,2);
@@ -94,15 +101,13 @@ public class PreviewScene : Scene
         _camera.Position = new Vector3(0, 0, 0);
         _camera.LocalRotate.Z = -0.2f;
 
-        _cube.UpdateGeometry();
-        _plane.UpdateGeometry();
-        if (_importedModel != null) _importedModel.UpdateGeometry();
 
         _light.Position = new Vector3(0, 0, 0);
-        _sphere.Color = Color.Red;
-        _plane.Color = Color.Green;
-        _cube.Color = Color.Blue;
-        _importedModel.Color = Color.Yellow;
+        _sphere.Material = Material.From(new MirrorShader(ColorF.White, 0.85f));
+        Lighting = _raytraced;
+        _plane.Material = Material.From(new ChessShader());
+        _cube.Material = Material.From(new MyGradientShader());
+        if (_importedModel != null) _importedModel.Material = Material.From(new SolidColorShader(Color.Yellow));
         AddDisplaysObject(_cube);
         AddDisplaysObject(_sphere);
         AddDisplaysObject(_plane);
@@ -112,11 +117,25 @@ public class PreviewScene : Scene
 
     public override void Update()
     {
+        bool togglePressed = Input.IsGetKey(ConsoleKey.R);
+        if (togglePressed && !_wasTogglePressed)
+        {
+            _isRaytraced = !_isRaytraced;
+            Lighting = _isRaytraced ? _raytraced : _lambert;
+        }
+        _wasTogglePressed = togglePressed;
+
+        UI.Clear();
+        UI.AddText(_isRaytraced ? "Lighting: RAYTRACED (R to switch)" : "Lighting: LAMBERT (R to switch)",
+            new Vector2Int(0, 1), Color.Gray);
+
         float rotateSpeed = 1.5f;
         float dt = GameTime.GetDeltaTime();
 
-        _importedModel.LocalRotate.Y += 1f * dt;
-        if (_importedModel != null) _importedModel.UpdateGeometry();
+        if (_importedModel != null)
+        {
+            _importedModel.LocalRotate.Y += 1f * dt;
+        }
 
         if (Input.IsGetKey(ConsoleKey.LeftArrow))
             _camera.LocalRotate.Y += rotateSpeed * dt;
@@ -188,11 +207,11 @@ public class PreviewScene : Scene
 
        
 
-        float lightPowerSpeed = 10f;
+        float lightPowerSpeed = 0.625f;
         if (Input.IsGetKey(ConsoleKey.OemPlus))
-            _light.LightPower += lightPowerSpeed * dt;
+            _light.Intensity += lightPowerSpeed * dt;
         if (Input.IsGetKey(ConsoleKey.OemMinus))
-            _light.LightPower -= lightPowerSpeed * dt;
+            _light.Intensity -= lightPowerSpeed * dt;
 
         //_camera.GlobalRotate.Y += 1f * GameTime.GetDeltaTime();
         //_light.Position = _camera.GetRo();

@@ -2,7 +2,7 @@
 
 namespace Neo3dEngine;
 
-public struct Vector3(float x, float y, float z)
+public struct Vector3(float x, float y, float z) : IEquatable<Vector3>
 {
     public float X = x;
     public float Y = y;
@@ -55,16 +55,20 @@ public struct Vector3(float x, float y, float z)
     {
         return !(a == b);
     }
-    
+
+    public readonly bool Equals(Vector3 other) => X.Equals(other.X) && Y.Equals(other.Y) && Z.Equals(other.Z);
+    public override readonly bool Equals(object? obj) => obj is Vector3 other && Equals(other);
+    public override readonly int GetHashCode() => HashCode.Combine(X, Y, Z);
+
     public static implicit operator Vector3(int a)
     {
         return new Vector3(a);
     }
 
 
-    public  Vector3 Norm() => this / this.Length();
-    public float Length() => (float)Math.Sqrt(X * X + Y * Y + Z * Z);
-    public Vector3 Rotate(Vector3 rotation)
+    public readonly Vector3 Norm() => this / this.Length();
+    public readonly float Length() => MathF.Sqrt(X * X + Y * Y + Z * Z);
+    public readonly Vector3 Rotate(Vector3 rotation)
     {
         var rotatedVector = RotateX(this, rotation.X);
         rotatedVector = RotateY(rotatedVector, rotation.Y);
@@ -114,7 +118,7 @@ public struct Vector3(float x, float y, float z)
             a.X * b.Y - a.Y * b.X
         );
     }
-    public Vector3 RotateInverse(Vector3 rotation)
+    public readonly Vector3 RotateInverse(Vector3 rotation)
     {
         var v = RotateZ(this, -rotation.Z);
         v = RotateY(v, -rotation.Y);

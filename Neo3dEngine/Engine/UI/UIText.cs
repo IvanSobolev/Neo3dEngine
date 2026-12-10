@@ -2,7 +2,7 @@
 
 public class UIText
 {
-    public string Text;
-    public Vector2Int Position;
+    public string Text = string.Empty;
+    public Vector2Int Position = new();
     public Color Color;
 }

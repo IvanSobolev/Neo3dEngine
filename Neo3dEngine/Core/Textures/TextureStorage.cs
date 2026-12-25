@@ -23,6 +23,9 @@ internal static class TextureStorage
         }
     }
 
+    /// <summary>Number of texture ids handed out, including the empty id 0.</summary>
+    public static int Count => _textures.Length;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static TextureData? Get(int id)
     {

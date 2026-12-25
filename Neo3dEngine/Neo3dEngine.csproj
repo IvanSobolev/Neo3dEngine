@@ -6,6 +6,11 @@
         <RootNamespace>Neo3dEngine</RootNamespace>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <!-- Vulkan backend (LowLevel/Vulkan): native structs and function pointers. -->
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
+
+    <!-- GLSL → SPIR-V for the Vulkan backend (committed .spv, recompiled when glslc is available). -->
+    <Import Project="VulkanShaders.targets" />
 
 </Project>

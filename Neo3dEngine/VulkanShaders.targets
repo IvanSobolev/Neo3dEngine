@@ -1,0 +1,89 @@
+<Project>
+  <!--
+    Vulkan shaders: GLSL sources in Shaders/Vulkan, compiled SPIR-V committed in Shaders/Vulkan/Compiled and
+    embedded into Neo3dEngine.dll (resource "Neo3dEngine.Shaders.<file>.spv"). Nothing is needed at run time.
+
+    Build / publish:
+      * glslc found  -> sources are compiled to Compiled/*.spv (incremental on build, everything on publish),
+                        so the committed .spv files stay in sync with the sources.
+      * glslc absent -> the committed .spv files are used as they are (a message says so). Only a missing .spv
+                        is an error. Machines without the Vulkan SDK can build and publish.
+
+    Where glslc is looked for: -p:Glslc=<path> or env GLSLC, then $VULKAN_SDK/Bin (Windows) or $VULKAN_SDK/bin,
+    then PATH.
+    Switches: -p:Neo3dRebuildShaders=true (compile all, like publish), -p:Neo3dRequireGlslc=true (fail without
+    glslc, for CI that must verify the .spv files), -p:Neo3dSkipShaderCompile=true (always use committed .spv).
+  -->
+  <PropertyGroup>
+    <VulkanShaderDir>$(MSBuildThisFileDirectory)Shaders/Vulkan/</VulkanShaderDir>
+    <VulkanSpirvDir>$(VulkanShaderDir)Compiled/</VulkanSpirvDir>
+    <!-- Vulkan 1.2 = SPIR-V 1.5: ray tracing stages need SPIR-V 1.4+. Keep in step with Vk.RequiredApiVersion. -->
+    <VulkanShaderTargetEnv Condition="'$(VulkanShaderTargetEnv)' == ''">vulkan1.2</VulkanShaderTargetEnv>
+    <Neo3dRebuildShaders Condition="'$(Neo3dRebuildShaders)' == '' and '$(_IsPublishing)' == 'true'">true</Neo3dRebuildShaders>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <VulkanShader Include="$(VulkanShaderDir)*.comp;$(VulkanShaderDir)*.rgen;$(VulkanShaderDir)*.rmiss;$(VulkanShaderDir)*.rchit;$(VulkanShaderDir)*.rahit;$(VulkanShaderDir)*.rint;$(VulkanShaderDir)*.rcall" />
+    <VulkanShaderInclude Include="$(VulkanShaderDir)*.glsl" />
+  </ItemGroup>
+
+  <Target Name="Neo3dVulkanShaders" BeforeTargets="BeforeBuild"
+          DependsOnTargets="Neo3dFindGlslc;Neo3dCompileVulkanShaders;Neo3dRebuildVulkanShaders;Neo3dEmbedVulkanShaders" />
+
+  <Target Name="Neo3dFindGlslc" Condition="'$(Neo3dSkipShaderCompile)' != 'true'">
+    <PropertyGroup>
+      <_Neo3dGlslcExe Condition="'$(OS)' == 'Windows_NT'">glslc.exe</_Neo3dGlslcExe>
+      <_Neo3dGlslcExe Condition="'$(OS)' != 'Windows_NT'">glslc</_Neo3dGlslcExe>
+      <!-- Properties are case-insensitive, so $(Glslc) also picks up the GLSLC environment variable. -->
+      <Glslc Condition="'$(Glslc)' != '' and !Exists('$(Glslc)')"></Glslc>
+      <Glslc Condition="'$(Glslc)' == '' and '$(VULKAN_SDK)' != '' and Exists('$(VULKAN_SDK)/Bin/$(_Neo3dGlslcExe)')">$(VULKAN_SDK)/Bin/$(_Neo3dGlslcExe)</Glslc>
+      <Glslc Condition="'$(Glslc)' == '' and '$(VULKAN_SDK)' != '' and Exists('$(VULKAN_SDK)/bin/$(_Neo3dGlslcExe)')">$(VULKAN_SDK)/bin/$(_Neo3dGlslcExe)</Glslc>
+    </PropertyGroup>
+
+    <Exec Condition="'$(Glslc)' == ''" Command="glslc --version" EchoOff="true" IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="_Neo3dGlslcOnPath" />
+    </Exec>
+    <PropertyGroup>
+      <Glslc Condition="'$(Glslc)' == '' and '$(_Neo3dGlslcOnPath)' == '0'">glslc</Glslc>
+    </PropertyGroup>
+
+    <PropertyGroup>
+      <_Neo3dGlslc>$(Glslc)</_Neo3dGlslc>
+    </PropertyGroup>
+    <Message Condition="'$(Glslc)' != ''" Importance="normal" Text="Neo3D: compiling Vulkan shaders with $(_Neo3dGlslc)" />
+  </Target>
+
+  <!-- Incremental: recompiles when any source, include or this file is newer than the outputs. -->
+  <Target Name="Neo3dCompileVulkanShaders"
+          Condition="'$(_Neo3dGlslc)' != '' and '$(Neo3dRebuildShaders)' != 'true'"
+          Inputs="@(VulkanShader);@(VulkanShaderInclude);$(MSBuildThisFileFullPath)"
+          Outputs="@(VulkanShader->'$(VulkanSpirvDir)%(Filename)%(Extension).spv')">
+    <MakeDir Directories="$(VulkanSpirvDir)" />
+    <Exec Command="&quot;$(_Neo3dGlslc)&quot; --target-env=$(VulkanShaderTargetEnv) -O -I &quot;$(VulkanShaderDir).&quot; -o &quot;$(VulkanSpirvDir)%(VulkanShader.Filename)%(VulkanShader.Extension).spv&quot; &quot;%(VulkanShader.FullPath)&quot;" />
+  </Target>
+
+  <!-- Forced (publish or -p:Neo3dRebuildShaders=true): every shader, regardless of timestamps. -->
+  <Target Name="Neo3dRebuildVulkanShaders" Condition="'$(_Neo3dGlslc)' != '' and '$(Neo3dRebuildShaders)' == 'true'">
+    <MakeDir Directories="$(VulkanSpirvDir)" />
+    <Exec Command="&quot;$(_Neo3dGlslc)&quot; --target-env=$(VulkanShaderTargetEnv) -O -I &quot;$(VulkanShaderDir).&quot; -o &quot;$(VulkanSpirvDir)%(VulkanShader.Filename)%(VulkanShader.Extension).spv&quot; &quot;%(VulkanShader.FullPath)&quot;" />
+  </Target>
+
+  <Target Name="Neo3dEmbedVulkanShaders">
+    <ItemGroup>
+      <_Neo3dSpirv Include="@(VulkanShader->'$(VulkanSpirvDir)%(Filename)%(Extension).spv')" />
+      <_Neo3dMissingSpirv Include="@(_Neo3dSpirv)" Condition="!Exists('%(FullPath)')" />
+    </ItemGroup>
+
+    <Error Condition="'$(_Neo3dGlslc)' == '' and '$(Neo3dRequireGlslc)' == 'true'"
+           Text="Neo3D: glslc not found but Neo3dRequireGlslc=true. Install the Vulkan SDK (sets VULKAN_SDK) or pass -p:Glslc=path/to/glslc." />
+    <Error Condition="'@(_Neo3dMissingSpirv)' != ''"
+           Text="Neo3D: compiled shaders missing: @(_Neo3dMissingSpirv->'%(Filename)%(Extension)', ', '). Install the Vulkan SDK (glslc) or pass -p:Glslc=path/to/glslc to compile them." />
+    <Message Condition="'$(_Neo3dGlslc)' == ''" Importance="high"
+             Text="Neo3D: glslc not found, using the committed SPIR-V in Shaders/Vulkan/Compiled (install the Vulkan SDK to recompile)." />
+
+    <ItemGroup>
+      <EmbeddedResource Include="@(_Neo3dSpirv)" LogicalName="Neo3dEngine.Shaders.%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

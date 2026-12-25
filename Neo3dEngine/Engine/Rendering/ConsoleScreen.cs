@@ -20,6 +20,11 @@ public class ConsoleScreen : Screen, IDisposable
     private char[] _charBuffer = [];
     private readonly IConsolePresenter _presenter;
 
+    // Smoothed per-frame cost of the backend (Tracer.Render) and of the console output (glyphs + terminal write),
+    // shown next to the FPS: tells whether the tracer or the terminal limits the frame rate.
+    private double _traceMs;
+    private double _outputMs;
+
     public IRayTracer Tracer { get; }
 
     public bool IsTrueColorActive { get; private set; }
@@ -32,6 +37,18 @@ public class ConsoleScreen : Screen, IDisposable
     /// glyphs instead of looking too dark. 1 = linear mapping.
     /// </summary>
     public float Gamma { get; set; } = 2.2f;
+
+    /// <summary>
+    /// Low bits dropped from each 8-bit color channel before output (rounded), 0..6. Nearby colors become equal, so
+    /// the terminal gets fewer color escapes and fewer changed cells per frame; 2 (64 levels per channel) is not
+    /// visible on glyphs. 0 = exact colors.
+    /// </summary>
+    public int ColorQuantization
+    {
+        get => _quantization;
+        set => _quantization = Math.Clamp(value, 0, 6);
+    }
+    private int _quantization = 2;
 
     /// <summary>Draws the frame rate in the top-left corner.</summary>
     public bool ShowFps { get; set; } = true;
@@ -47,7 +64,7 @@ public class ConsoleScreen : Screen, IDisposable
         (int width, int height) = ReadWindowSize();
         Resize(width, height);
         _presenter = IsTrueColorActive
-            ? new TrueColorConsolePresenter(Width, Height)
+            ? new TrueColorConsolePresenter()
             : new LegacyConsolePresenter();
         Console.CursorVisible = false;
 
@@ -78,6 +95,8 @@ public class ConsoleScreen : Screen, IDisposable
         Resize(width, height);
 
         // The old frame was laid out for the old width and is now wrapped/garbled: wipe it.
+        _presenter.WaitIdle();
+        _presenter.Invalidate();
         try
         {
             Console.Clear();
@@ -105,16 +124,20 @@ public class ConsoleScreen : Screen, IDisposable
         if (!UpdateSize()) return;
 
         var view = new RenderView(Width, Height, CharacterAspect, GameTime.FrameCount);
+        long traceStart = System.Diagnostics.Stopwatch.GetTimestamp();
         Tracer.Render(scene, in view, _radianceBuffer);
+        long outputStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        _traceMs = Smooth(_traceMs, System.Diagnostics.Stopwatch.GetElapsedTime(traceStart, outputStart).TotalMilliseconds);
 
         float exposure = Exposure;
         float inverseGamma = Gamma > 0f ? 1f / Gamma : 1f;
+        int quantization = _quantization;
         Parallel.For(0, Height, y =>
         {
             int start = y * Width;
             for (int i = start; i < start + Width; i++)
             {
-                (_charBuffer[i], _colorBuffer[i]) = ToConsoleCell(_radianceBuffer[i], exposure, inverseGamma);
+                (_charBuffer[i], _colorBuffer[i]) = ToConsoleCell(_radianceBuffer[i], exposure, inverseGamma, quantization);
             }
         });
 
@@ -125,17 +148,22 @@ public class ConsoleScreen : Screen, IDisposable
 
         if (ShowFps)
         {
-            DrawTextToBuffer($"Fps: {GameTime.GetFps():0.0} [{Tracer.Name}] ", Vector2Int.Zero, Color.White);
+            DrawTextToBuffer($"Fps: {GameTime.GetFps():0.0} [{Tracer.Name}] trace {_traceMs:0.0} ms, output {_outputMs:0.0} ms {_presenter.LastFrameBytes / 1024.0:0.0} KB ",
+                Vector2Int.Zero, Color.White);
         }
 
         Present();
+        _outputMs = Smooth(_outputMs, System.Diagnostics.Stopwatch.GetElapsedTime(outputStart).TotalMilliseconds);
     }
+
+    /// <summary>Exponential moving average, so the overlay numbers are readable instead of flickering.</summary>
+    private static double Smooth(double average, double sample) => average == 0 ? sample : average + (sample - average) * 0.1;
 
     /// <summary>
     /// Console "tone mapping": the brightness (largest channel) picks the glyph,
     /// the hue at full brightness becomes the character color.
     /// </summary>
-    private static (char Glyph, Color Color) ToConsoleCell(ColorF color, float exposure, float inverseGamma)
+    private static (char Glyph, Color Color) ToConsoleCell(ColorF color, float exposure, float inverseGamma, int quantization)
     {
         float value = color.MaxComponent;
         if (!(value > 0f)) return (Gradient[0], Color.Black);   // also catches NaN
@@ -143,17 +171,27 @@ public class ConsoleScreen : Screen, IDisposable
         float brightness = MathF.Pow(MathF.Min(value * exposure, 1f), inverseGamma);
         int glyph = (int)(brightness * (Gradient.Length - 1));
         glyph = int.Clamp(glyph, 0, Gradient.Length - 1);
-        return (Gradient[glyph], (color / value).ToColor());
+        Color hue = (color / value).ToColor();
+        return (Gradient[glyph], quantization == 0 ? hue : new Color(Quantize(hue.R, quantization), Quantize(hue.G, quantization), Quantize(hue.B, quantization)));
+    }
+
+    /// <summary>Rounds to a multiple of 2^bits (255 stays reachable).</summary>
+    private static byte Quantize(byte value, int bits)
+    {
+        int step = 1 << bits;
+        return (byte)Math.Min((value + (step >> 1)) & -step, 255);
     }
 
     protected override void Present()
     {
-        Console.SetCursorPosition(0, 0);
-        _presenter.Present(_charBuffer, _colorBuffer);
+        _presenter.Present(_charBuffer, _colorBuffer, Width, Height);
     }
 
     public override void DrawText(string text, Vector2Int position, Color color)
     {
+        // Written straight to the console, over the last frame: the next frame must not assume the terminal still shows it.
+        _presenter.WaitIdle();
+        _presenter.Invalidate();
         try
         {
             Console.SetCursorPosition(position.X, position.Y);
@@ -189,6 +227,7 @@ public class ConsoleScreen : Screen, IDisposable
 
     public void Dispose()
     {
+        _presenter.Dispose();
         Tracer.Dispose();
         GC.SuppressFinalize(this);
     }

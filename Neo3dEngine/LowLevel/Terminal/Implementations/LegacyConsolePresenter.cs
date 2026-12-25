@@ -1,17 +1,21 @@
 ﻿namespace Neo3dEngine.LowLevel;
 
+/// <summary>16-color output through <see cref="Console.ForegroundColor"/>, for consoles without 24-bit ANSI support.</summary>
 internal class LegacyConsolePresenter : IConsolePresenter
 {
     private readonly Dictionary<Color, ConsoleColor> _colorCache = new(64);
-    
+
     private Color _lastColor;
     private ConsoleColor _lastConsoleColor;
     private bool _hasLast;
 
-    public void Present(char[] charBuffer, Color[] colorBuffer)
+    public int LastFrameBytes => 0;
+
+    public void Present(char[] charBuffer, Color[] colorBuffer, int width, int height)
     {
-        int bufferLength = charBuffer.Length;
-        
+        Console.SetCursorPosition(0, 0);
+        int bufferLength = Math.Min(charBuffer.Length, width * height);
+
         _colorCache.Clear();
         _hasLast = false;
 
@@ -37,6 +41,12 @@ internal class LegacyConsolePresenter : IConsolePresenter
             currentIndex += runLength;
         }
     }
+
+    public void Invalidate() { }
+
+    public void WaitIdle() { }
+
+    public void Dispose() { }
 
     private ConsoleColor GetConsoleColor(Color c)
     {

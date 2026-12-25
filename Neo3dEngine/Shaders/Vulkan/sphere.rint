@@ -1,0 +1,25 @@
+#version 460
+// Analytic sphere (Sphere.Intersect) on a unit-sphere instance: the instance transform scales by R and moves to
+// the centre. The object-space ray is the world ray mapped back, so its t is the same as the world t.
+#extension GL_EXT_ray_tracing : require
+
+const float MinDistance = 1e-4; // Sphere.MinDistance
+
+void main()
+{
+    vec3 o = gl_ObjectRayOriginEXT;
+    vec3 d = gl_ObjectRayDirectionEXT;
+    float a = dot(d, d);
+    float halfB = dot(o, d);
+    float c = dot(o, o) - 1.0;
+
+    float discriminant = halfB * halfB - a * c;
+    if (discriminant < 0.0) return;
+
+    float sqrtD = sqrt(discriminant);
+    float t = (-halfB - sqrtD) / a;
+    if (t <= MinDistance) t = (-halfB + sqrtD) / a; // ray starts inside the sphere
+    if (t <= MinDistance || t < gl_RayTminEXT || t > gl_RayTmaxEXT) return;
+
+    reportIntersectionEXT(t, 0u);
+}

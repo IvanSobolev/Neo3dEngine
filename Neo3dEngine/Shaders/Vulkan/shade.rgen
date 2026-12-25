@@ -1,0 +1,54 @@
+#version 460
+// Camera rays of the full GPU path: trace one radiance ray per pixel through the generated closest-hit/miss shaders
+// (the scene's C# shaders translated by IlShaderTranslator) and write the color in ColorF layout.
+#extension GL_EXT_ray_tracing : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "neo_common.glsl"
+
+// Must match IlShaderTranslator's radiance payload: color, distance, hit, depth, seed.
+struct RadiancePayload
+{
+    vec3 color;
+    float distance;
+    int hit;
+    int depth;
+    int seed;
+};
+
+struct ColorF { float r, g, b; };
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(scalar, set = 0, binding = 1) writeonly buffer Target { ColorF pixels[]; };
+
+// Same push constants as visibility.rgen (camera basis rows, origin, RenderView).
+layout(push_constant, scalar) uniform Frame
+{
+    vec3 basisRow0;
+    vec3 basisRow1;
+    vec3 basisRow2;
+    vec3 origin;
+    int width;
+    int height;
+    float pixelAspect;
+    int frameIndex;
+} frame;
+
+layout(location = 0) rayPayloadEXT RadiancePayload payload;
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
+    vec2 uv = neo_get_uv(pixel, ivec2(frame.width, frame.height), frame.pixelAspect);
+    vec3 local = vec3(3.0, uv.y, uv.x);
+    vec3 direction = normalize(vec3(dot(frame.basisRow0, local), dot(frame.basisRow1, local), dot(frame.basisRow2, local)));
+
+    uint index = uint(pixel.y * frame.width + pixel.x);
+    payload.depth = 0;
+    payload.seed = int(neo_pixel_seed(index, frame.frameIndex));
+    traceRayEXT(tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsCullBackFacingTrianglesEXT, 0xFF,
+                0, 1, 0, frame.origin, 0.0, direction, 1e30, 0);
+
+    pixels[index] = ColorF(payload.color.r, payload.color.g, payload.color.b);
+}

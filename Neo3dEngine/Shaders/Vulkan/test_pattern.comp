@@ -1,0 +1,35 @@
+#version 460
+// Smoke-test shader for the Vulkan backend: no scene, just a deterministic pattern written straight into a
+// ColorF[]-shaped buffer (scalar layout: 3 floats = 12 bytes per pixel, row-major, first row = top), so the
+// readback is a plain memcpy into the array IRayTracer.Render fills. Used to check dispatch + readback.
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "neo_common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+struct ColorF { float r, g, b; };
+
+layout(scalar, set = 0, binding = 0) writeonly buffer Target { ColorF pixels[]; };
+
+layout(push_constant, scalar) uniform View
+{
+    int width;
+    int height;
+    float pixelAspect;
+    int frameIndex;
+} view;
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (pixel.x >= view.width || pixel.y >= view.height) return;
+
+    vec2 uv = neo_get_uv(pixel, ivec2(view.width, view.height), view.pixelAspect);
+    uint index = uint(pixel.y * view.width + pixel.x);
+    float noise = neo_random01(neo_pixel_seed(index, view.frameIndex), 0);
+
+    // UV gradient (red = u, green = v) with a little per-pixel noise in blue.
+    pixels[index] = ColorF(uv.x * 0.5 + 0.5, uv.y * 0.5 + 0.5, noise * 0.25);
+}

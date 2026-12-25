@@ -42,7 +42,7 @@ public struct SurfaceData
     public readonly int Depth;
 
     private readonly LowLevel.CpuRayTracer? _tracer;
-    private readonly Vector3 _geometricNormal;
+    internal readonly Vector3 _geometricNormal; // internal: the GPU runtime (GpuShaderRuntime) offsets rays with it
 
     internal SurfaceData(in SurfaceInput input, LowLevel.CpuRayTracer? tracer, int depth)
     {
@@ -107,7 +107,7 @@ public struct SurfaceData
         return new Ray(Position + _geometricNormal * (LowLevel.CpuRayTracer.SurfaceBias * side), direction);
     }
 
-    private readonly uint ChildSeed(Vector3 direction)
+    internal readonly uint ChildSeed(Vector3 direction)
         => ShaderMath.Hash(Seed ^ ShaderMath.Hash(ShaderMath.FloatBits(direction.X) + (uint)Depth)
                                 ^ ShaderMath.FloatBits(direction.Z));
 }

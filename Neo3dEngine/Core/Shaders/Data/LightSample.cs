@@ -28,7 +28,7 @@ public readonly ref struct LightSample
     public readonly bool CastShadows;
 
     private readonly LowLevel.CpuRayTracer? _tracer;
-    private readonly Vector3 _shadowOrigin;
+    internal readonly Vector3 _shadowOrigin; // internal: the GPU runtime (GpuShaderRuntime) casts shadow rays from it
 
     internal LightSample(in LightData light, Vector3 direction, float distance,
         LowLevel.CpuRayTracer? tracer, Vector3 shadowOrigin)

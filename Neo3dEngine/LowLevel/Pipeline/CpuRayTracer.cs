@@ -34,16 +34,11 @@ internal sealed class CpuRayTracer : IRayTracer
 
     public void Render(Scene scene, in RenderView view, ColorF[] target)
     {
-        _scene = scene;
-        _time = scene.Time;
-        _maxBounces = scene.MaxBounces;
-        scene.SyncTransforms();
-        SnapshotLights(scene);
-        BuildSceneBvh(scene);
+        BeginFrame(scene);
 
         RenderView v = view;
         Camera camera = scene.MainCamera;
-        uint frameSeed = ShaderMath.Hash((uint)v.FrameIndex * 0x9E3779B9u + 1u);
+        uint frameSeed = FrameSeed(v.FrameIndex);
 
         Parallel.For(0, v.Height, y =>
         {
@@ -56,6 +51,29 @@ internal sealed class CpuRayTracer : IRayTracer
             }
         });
     }
+
+    /// <summary>
+    /// Per-frame setup (game thread): transforms, light snapshot, scene BVH. <see cref="Render"/> calls it; a hybrid
+    /// backend that finds primary hits elsewhere calls it before <see cref="ShadePrimary"/> / <see cref="Miss"/>.
+    /// </summary>
+    internal void BeginFrame(Scene scene)
+    {
+        _scene = scene;
+        _time = scene.Time;
+        _maxBounces = scene.MaxBounces;
+        scene.SyncTransforms();
+        SnapshotLights(scene);
+        BuildSceneBvh(scene);
+    }
+
+    /// <summary>Per-frame part of the pixel seed: <c>seed = Hash(pixelIndex ^ FrameSeed(frame))</c>.</summary>
+    internal static uint FrameSeed(int frameIndex) => ShaderMath.Hash((uint)frameIndex * 0x9E3779B9u + 1u);
+
+    /// <summary>Shades a camera-ray hit found by another traversal (depth 0). Thread-safe after <see cref="BeginFrame"/>.</summary>
+    internal ColorF ShadePrimary(in Ray ray, in RayHit hit, uint seed) => Shade(in ray, in hit, 0, seed);
+
+    /// <summary>Background color of a ray that hit nothing.</summary>
+    internal ColorF Miss(in Ray ray) => _scene.Background.Evaluate(ray.RayDirection, _time);
 
     /// <summary>One radiance ray: closest hit → shaders, or background on a miss.</summary>
     internal TraceResult TraceRadiance(in Ray ray, float maxDistance, int depth, uint seed)

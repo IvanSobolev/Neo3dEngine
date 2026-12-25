@@ -210,6 +210,18 @@ public class ShowcaseScene : Scene
         ApplyModes();
     }
 
+    /// <summary>Names of the lighting modes (keys 1..7) and backgrounds (key B), for tools such as <c>gpu-info</c>.</summary>
+    public string[] LightingModeNames => _lightingModes.Select(m => m.Name).ToArray();
+    public string[] BackgroundNames => _backgrounds.Select(b => b.Name).ToArray();
+
+    /// <summary>Same as pressing the lighting key and cycling backgrounds: selects both by index.</summary>
+    public void SetModes(int lighting, int background)
+    {
+        _lightingIndex = lighting;
+        _backgroundIndex = background;
+        ApplyModes();
+    }
+
     private void Toggle(int light) => _lightOn[light] = !_lightOn[light];
 
     private void ApplyModes()

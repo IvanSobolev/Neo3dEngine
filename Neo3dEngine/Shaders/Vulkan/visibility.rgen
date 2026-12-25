@@ -1,0 +1,42 @@
+#version 460
+// Camera rays: same pixel → UV mapping (neo_get_uv) and the same camera model as Camera.GetRayForUv.
+#extension GL_EXT_ray_tracing : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "neo_common.glsl"
+#include "neo_visibility.glsl"
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(scalar, set = 0, binding = 1) writeonly buffer Hits { HitRecord hits[]; };
+
+// Camera basis rows (Matrix3, row-major) and origin, then the RenderView fields. 64 bytes.
+layout(push_constant, scalar) uniform Frame
+{
+    vec3 basisRow0;
+    vec3 basisRow1;
+    vec3 basisRow2;
+    vec3 origin;
+    int width;
+    int height;
+    float pixelAspect;
+    int frameIndex;
+} frame;
+
+layout(location = 0) rayPayloadEXT HitRecord payload;
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
+    vec2 uv = neo_get_uv(pixel, ivec2(frame.width, frame.height), frame.pixelAspect);
+
+    // Camera.GetRayForUv: basis × (3, v, u), normalized. Looks along +X.
+    vec3 local = vec3(3.0, uv.y, uv.x);
+    vec3 direction = normalize(vec3(dot(frame.basisRow0, local), dot(frame.basisRow1, local), dot(frame.basisRow2, local)));
+
+    // Back faces are culled like on the CPU; double-sided meshes disable culling per instance.
+    traceRayEXT(tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsCullBackFacingTrianglesEXT, 0xFF,
+                0, 1, 0, frame.origin, 0.0, direction, 1e38, 0);
+
+    hits[pixel.y * frame.width + pixel.x] = payload;
+}

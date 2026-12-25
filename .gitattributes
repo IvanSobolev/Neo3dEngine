@@ -1,0 +1,12 @@
+# Compiled SPIR-V is committed (machines without the Vulkan SDK build from it): never touch its bytes.
+*.spv binary
+
+# GLSL sources: same bytes on every OS, so a checkout does not look modified after a recompile.
+*.glsl text eol=lf
+*.comp text eol=lf
+*.rgen text eol=lf
+*.rmiss text eol=lf
+*.rchit text eol=lf
+*.rahit text eol=lf
+*.rint text eol=lf
+*.rcall text eol=lf
